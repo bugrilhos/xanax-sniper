@@ -36,7 +36,7 @@ Panel on Torn's travel page, tabs:
 | 📡 RADAR | All countries at a glance. |
 | 📒 LEDGER | His purchases (from the purchase log via Supabase). |
 | 🛰 WATCH | Japan Watch panel: departures/arrivals per minute, bursts (`jw_panel`, `jw_bursts`). Follows the dropdown country (jap/uni/sou). |
-| 🕵 STALKER | Mug targets for the selected country (`jw_landing`): **landing soon** (takeoff seen + learned flight time) and **landed, still there (last 90 min)**. Per row: last action, star rating, mugged-since-landing, hospital state, faction (🚫 to exclude), job tags (🧥 clothing 7★+ = mug protection, 👙/💼 lingerie), 🏪 bazaar open, FFScouter badge, ⚔ attack link (`page.php?sid=attack&user2ID=`), ⭐ always-track list. Filters: only ones I mugged, only my list, only ★★ and up, FF ≤ x, hide 🧥, hide mugged. |
+| 🕵 STALKER | Mug targets for the selected country (`jw_landing`): **landing soon** (takeoff seen + learned flight time) and **landed, still there (last 90 min)**. Per row: last action, star rating, mugged-since-landing, hospital state, faction (🚫 to exclude), job tags (🧥 clothing 7★+ = mug protection, 👙/💼 lingerie), 🏪 bazaar open, FFScouter badge, ⚔ attack link (`page.php?sid=attack&user2ID=`), ⭐ always-track list. Filters: only ones I mugged, only my list, only ★★★ and up, FF ≤ x, hide 🧥, hide mugged. |
 | 💸 MUGS | Money mugged (today / 7d / 30d / lifetime, Torn vs abroad), Daily/Weekly/Monthly/Lifetime chart, last 15 mugs with names (`me_mug_stats`, `me_mug_series`). |
 
 **Quick button** (floating, travel page only; one tap = one game action):
@@ -54,11 +54,12 @@ A **drop buy** = left the country within 3 min of a detected restock (burst of �
 | Stars | Rule | Evidence (his Japan mugs, Nov 16–27) |
 |---|---|---|
 | ★★★★ proven | ★★★ and he took $1m+ from them in one mug | — |
-| ★★★ almost sure | 3+ drop buys | 74% were $1m+, median $1.91m |
-| ★★ good bet | 1–2 drop buys **and** 5+ trips **and** usual stay ≤ 90 min | 48% $1m+, median $509k |
-| none | everyone else (🐌 lingers = 5+ trips but usually stays > 90 min) | 14–20% $1m+ |
+| ★★★ almost sure | 3+ drop buys | counting only buys before each mug: 77% $1m+, median $1.97m |
+| none | everyone else (🐌 lingers = 5+ trips but usually stays > 90 min) | 1–2 prior buys: median $113k; none: $138k |
 
-Order in the landed list: players in hospital go below everyone who can be hit (soonest out first), except in the last ~5 min before the expected drop (`globalNextDrop`: tip, else SNIPE prediction) when self-hosp waiters rejoin with ⏰ and a banner shows; ⚡ "hit now" = exact landing ≤ 5 min ago + self-hosps on ≥ 50% of visits. Among the hittable, starred players sort first. For one hour after the drop (SNIPE's drop time for the same country), ★★★+ players that are offline, out of hospital and still in the landed list go to the very top with "😴 offline after the drop".
+(★★ = 1–2 drop buys + regular who leaves quickly existed in v2.52–2.56 and was removed: it failed the before-the-mug test.)
+
+Order in the landed list: players in hospital go below everyone who can be hit (soonest out first), except in the last ~5 min before the expected drop (`globalNextDrop`: tip, else SNIPE prediction) when self-hosp waiters rejoin with ⏰ and a banner shows; ⚡ "hit now" = exact landing ≤ 5 min ago + self-hosps on ≥ 50% of visits. While Xanax is in stock after a drop, players who landed since the drop get 🛒 (bought on arrival) and sort below the hittable others, with a green banner. Among the hittable, starred players sort first. For one hour after the drop (SNIPE's drop time for the same country), ★★★+ players that are offline, out of hospital and still in the landed list go to the very top with "😴 offline after the drop".
 Level, time of day and Xanax stock did **not** separate big from small mugs.
 
 ## Backend (Supabase `ciypcijbvyybqastkadl`)

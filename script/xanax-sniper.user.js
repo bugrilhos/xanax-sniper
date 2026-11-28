@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Xanax Sniper (Standalone PDA + Graph + Zero-to-Drop + Ghost Cycle + Dynamic Ledger + Radar)
 // @namespace    http://tampermonkey.net/
-// @version      2.56.0
+// @version      2.57.0
 // @description  Xanax (UK/Japan/Canada/South Africa) + Shark Fin (Hawaii) + Meteorite Fragment (Argentina). Pure Zero-to-Drop logic with accurate Ghost-Drop detection (only after drop time passes) + Next-Cycle preview when takeoff is missed. v2.20.4: blip filter, restock-tail detection, median ghost roll + uncertainty window. v2.21.0: your own purchases count as witnessed drops. v2.22.0: WATCH tab (Japan Watch departure bursts). v2.23.0: incremental history cache (cuts Supabase egress ~99%). v2.24.0: Japan Watch departure bursts confirm restocks Prometheus missed. v2.25.0: review pass (late drops no longer shown as ghosts, full-length graph, fewer downloads). v2.26.0: RANK tab (factions and players who buy at the drop). v2.27.0: FFScouter + faction exclusions on RANK. v2.27.1: graphs and tabs load their data in parallel. v2.28.0: RANK splits drop buys into waited self-hospitalised vs out in the open. v2.29.0: quick button (load Ipecac/A+, med out, buy, fly home: one action per tap). v2.29.1: med out / fly home find Torn's buttons in phone pop-ups too.
 // @author       Michel Takahashi
 // @match        https://www.torn.com/travelagency.php*
@@ -1207,12 +1207,11 @@ const laTag = (p) => {
 };
 // Carrier stars, from the last 14 days in this country (backend sp = {n: trips, m: usual stay in minutes, b: drop buys}).
 // A drop buy = left within 3 min of a restock: they waited there with cash and bought Xanax. From your own Japan mugs:
-//   ★★★ 3+ drop buys → ~3 in 4 had $1m+ (median $1.9m)
-//   ★★  1–2 drop buys and a regular who leaves quickly (5+ trips, usually gone within 90 min) → about half had $1m+
-// Everyone else was 14–20% $1m+. They spend the cash at the drop, so hit them between landing and the restock.
+//   ★★★ 3+ drop buys → ~3 in 4 had $1m+ (median $1.97m), also when only drop buys made BEFORE each mug are counted
+// 1–2 drop buys did not hold up that test (median $113k, below unrated players), so there is no ★★ tier. They spend the cash at the drop, so hit them between landing and the restock.
 // ★★★★ = a ★★★ buyer you have already taken $1m+ from in a single mug: proven carrier
 const stars = (p) => { const s = p.sp; if (!s) return 0;
-    return s.b >= 3 ? (p.mine && +p.mine.best >= 1e6 ? 4 : 3) : s.b >= 1 && s.n >= 5 && s.m != null && s.m <= 90 ? 2 : 0; };
+    return s.b >= 3 ? (p.mine && +p.mine.best >= 1e6 ? 4 : 3) : 0; };
 const stayTxt = (m) => m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}`;
 const starTag = (p) => {
     const s = p.sp, k = stars(p);
@@ -1224,7 +1223,6 @@ const starTag = (p) => {
     const t = `${bits.join(' · ')} <span style="color:#555;">(14d)</span>`;
     if (k === 4) return `<b style="color:#ffdd44; text-shadow:0 0 4px rgba(255,204,51,0.6);" title="★★★ repeat buyer and you already took $1m+ from them in one mug">★★★★ proven</b> <span style="color:#bbb;">· best mug ${formatMoney(+p.mine.best)} · ${t}</span>`;
     if (k === 3) return `<b style="color:#ffcc33;" title="Left right after 3+ restocks in 14 days: repeat Xanax buyer. About 3 in 4 of these had $1m+ when you mugged them">★★★ almost sure</b> <span style="color:#bbb;">· ${t}</span>`;
-    if (k === 2) return `<b style="color:#ddaa55;" title="Left right after a restock, and flies here often and leaves quickly. About half of these had $1m+">★★ good bet</b> <span style="color:#999;">· ${t}</span>`;
     if (s.n >= 5 && s.m > 90) return `<span style="color:#777;" title="Flies here often but usually stays for hours: rarely carries much">🐌 lingers · ${t}</span>`;
     return `<span style="color:#666;">${t}</span>`;
 };
@@ -1359,7 +1357,7 @@ const runStalkLogic = async (force = false) => {
         const onlyPins = localStorage.getItem('uks_stalk_onlypins') === '1';
         if (onlyPins) ps = ps.filter(p => p.pin);
         const onlyStar = localStorage.getItem('uks_stalk_onlystar') === '1';
-        if (onlyStar) ps = ps.filter(p => stars(p) >= 2);
+        if (onlyStar) ps = ps.filter(p => stars(p) >= 3);
         const eta = (p) => new Date(p.eta).getTime();
         const precise = ps.filter(p => p.dep_unc_s <= 300 && eta(p) <= now + win * 60000).sort((a, b) => (stars(b) - stars(a)) || (eta(a) - eta(b)));
         const rough = ps.filter(p => p.dep_unc_s > 300).sort((a, b) => eta(a) - eta(b));
@@ -1376,7 +1374,7 @@ const runStalkLogic = async (force = false) => {
         if (hideMugged) landed = landed.filter(p => !(p.mugs > 0));
         if (onlyMine) landed = landed.filter(isMine);
         if (onlyPins) landed = landed.filter(p => p.pin);
-        if (onlyStar) landed = landed.filter(p => stars(p) >= 2);
+        if (onlyStar) landed = landed.filter(p => stars(p) >= 3);
         const mineN = precise.filter(isMine).length + landed.filter(isMine).length;
         const starN = precise.filter(p => stars(p) >= 3).length + landed.filter(p => stars(p) >= 3).length;
         // exact landings ("landed Xm ago") first, newest first; then the ones only known to a range
@@ -1393,7 +1391,11 @@ const runStalkLogic = async (force = false) => {
         const preDrop = toDrop != null && toDrop <= Math.max(5 * 60000, nd.win / 2 || 0) && toDrop > -5 * 60000;
         const hospLeft = (p) => { const t = String(p.status || ''); const h = +(t.match(/(\d+)\s*hrs?/i) || [])[1] || 0, m = +(t.match(/(\d+)\s*mins?/i) || [])[1] || 0; return h * 60 + m; };
         const blocked = (p) => p.hosp_now && !(preDrop && p.self_now) ? 1 : 0;
-        landed.sort((x, y) => (blocked(x) - blocked(y)) || (blocked(x) && (hospLeft(x) - hospLeft(y))) || (sleeper(y) - sleeper(x)) || (stars(y) - stars(x)) || (exactLand(y) - exactLand(x)) || (new Date(y.arr) - new Date(x.arr)));
+        // Xanax in the shop right now: anyone who landed since the drop buys within seconds of landing, and the ones who
+        // waited for it have just spent too -> they lose their priority until the stock runs out
+        const inStock = localStorage.getItem('uks_target_country') === jc && globalCurrentQty > 0 && !!globalLastDropMs && now - globalLastDropMs < 3 * 3600000;
+        const spent = (p) => inStock && !blocked(p) && new Date(p.arr).getTime() >= globalLastDropMs - 60000 ? 1 : 0;
+        landed.sort((x, y) => (blocked(x) - blocked(y)) || (spent(x) - spent(y)) || (blocked(x) && (hospLeft(x) - hospLeft(y))) || (sleeper(y) - sleeper(x)) || (stars(y) - stars(x)) || (exactLand(y) - exactLand(x)) || (new Date(y.arr) - new Date(x.arr)));
         // usually puts themselves in hospital soon after landing: the window to hit them is right now
         const selfHabit = (p) => p.visits >= 3 && p.self_hosp_visits / p.visits >= 0.5;
         const hitNow = (p) => !p.hosp_now && exactLand(p) && (now - new Date(p.arr).getTime()) <= 5 * 60000 && selfHabit(p);
@@ -1419,7 +1421,8 @@ const runStalkLogic = async (force = false) => {
                 <div class="rk-n">${i + 1}</div>
                 <div class="rk-main">
                     ${pinStar(p)}<a class="rk-name" href="https://www.torn.com/profiles.php?XID=${p.id}" target="_blank">${escH(p.name || `#${p.id}`)}${p.level ? ` <span style="color:#777; font-weight:normal;">Lv ${p.level}</span>` : ''}</a>${laTag(p)}
-                    ${hitNow(p) ? `<div class="rk-sub"><b style="color:#ff5555;" title="Puts themselves in hospital on ${p.self_hosp_visits} of ${p.visits} visits: once they do, you can't hit them until the drop">⚡ hit now · usually self-hosps within minutes</b></div>` : ''}
+                    ${spent(p) ? `<div class="rk-sub"><span style="color:#888;">🛒 landed with Xanax in the shop: probably bought on arrival</span></div>` : ''}
+                    ${hitNow(p) && !spent(p) ? `<div class="rk-sub"><b style="color:#ff5555;" title="Puts themselves in hospital on ${p.self_hosp_visits} of ${p.visits} visits: once they do, you can't hit them until the drop">⚡ hit now · usually self-hosps within minutes</b></div>` : ''}
                     ${preDrop && p.hosp_now && p.self_now ? `<div class="rk-sub"><b style="color:#ffcc33;">⏰ drop ${toDrop > 0 ? `in ~${Math.max(1, Math.round(toDrop / 60000))}m` : 'now'} · waiting in hospital, about to med out</b></div>` : ''}
                     ${sleeper(p) ? `<div class="rk-sub"><b style="color:#ffcc33;" title="★★★ buyer still here ${Math.round((now - dropMs) / 60000)} min after the drop and offline: didn't fly home with Xanax, so the cash is likely still on them">😴 offline after the drop · still here</b></div>` : ''}
                     <div class="rk-sub">${nowState(p)}</div>
@@ -1468,12 +1471,13 @@ const runStalkLogic = async (force = false) => {
                     ${mineN ? `<span style="color:#333;">|</span><span style="color:#ffcc33;">💰 <b>${mineN}</b> you mugged before</span>` : ''}
                     <span style="color:#333;">|</span><span>updated ${fmtAgo(stalkCache.ts)}</span>
                 </div>
+                ${inStock && !preDrop ? `<div style="text-align:center; padding:6px; border:1px solid #2a5a3a; background:#10241a; border-radius:4px; color:#88ddaa;">🟢 Xanax in stock (${globalCurrentQty}) since ${formatHHMM(globalLastDropMs)}: new landers spend within seconds. Best mugs are in the ~10 min before the next drop.</div>` : ''}
                 ${preDrop ? `<div style="text-align:center; padding:6px; border:1px solid #6a5a1a; background:#2a2410; border-radius:4px; color:#ffcc33; font-weight:bold;">⏰ Drop ${toDrop > 0 ? `in ~${Math.max(1, Math.round(toDrop / 60000))} min` : 'now'}${nd.src === 'tip' ? ' (tip)' : ''}: waiters are medding out to buy — players waiting in hospital are listed with the rest</div>` : ''}
                 ${seg}
                 <div class="rk-filt">
                     <label style="color:#ffcc33;"><input type="checkbox" id="sk-onlymine" ${onlyMine ? 'checked' : ''}> 💰 Only ones I mugged</label>
                     <label style="color:#ffcc33;"><input type="checkbox" id="sk-onlypins" ${onlyPins ? 'checked' : ''}> ⭐ Only my list</label>
-                    <label style="color:#ffcc33;" title="★★★★ ★★★ you took $1m+ from, ★★★ 3+ drop buys, ★★ 1–2 drop buys + regular who leaves quickly"><input type="checkbox" id="sk-onlystar" ${onlyStar ? 'checked' : ''}> Only ★★ and up</label>
+                    <label style="color:#ffcc33;" title="★★★ 3+ drop buys in 14 days; ★★★★ = ★★★ you took $1m+ from"><input type="checkbox" id="sk-onlystar" ${onlyStar ? 'checked' : ''}> Only ★★★ and up</label>
                     <label><input type="checkbox" id="sk-onlyhit" ${onlyHit ? 'checked' : ''}> Only FF ≤</label>
                     <input type="number" id="sk-maxff" min="1" max="10" step="0.25" value="${maxFF}">
                     <label title="Clothing Store 7★+ employees: you'd get a quarter of the mug"><input type="checkbox" class="hide-mp" ${hideMugProt() ? 'checked' : ''}> Hide 🧥</label>
@@ -1511,7 +1515,7 @@ const runStalkLogic = async (force = false) => {
                     💸 = seen in hospital "Mugged by …" since landing (their cash was already taken; a mug + quick med-out between two checks can be missed, and rarely-checked factions miss more). 💵 = not seen mugged since landing.
                     🧥 = Clothing Store 7★+ (75% less from a mug), 👙 = Lingerie 5★+ (+50% speed/dex without armor), 💼 = Lingerie 10★; jobs are checked weekly.
                     🟢 Online / 🟡 Idle / ⚫ Offline · how long since their last action (players whose faction is checked rarely are re-read every 5 min in the country you're on; "(Xm old)" = when we last looked).
-                    ★★★★ proven = a ★★★ buyer you already took $1m+ from in one mug. ★★★ almost sure = left right after 3+ restocks here in 14 days (repeat Xanax buyer; ~3 in 4 had $1m+ in your mugs). ★★ good bet = left right after 1–2 restocks and flies here often, usually gone within 90 min (~half had $1m+). Players in hospital are listed below everyone you can hit, soonest out first (★★★ buyers mostly wait in hospital until the drop); in the last ~5 min before the drop, waiters in hospital rejoin the list with ⏰. ⚡ hit now = landed in the last 5 min and usually self-hosps soon after landing. Among the rest, starred players are listed first. For an hour after the drop, 😴 ★★★ players still here and offline go to the very top (they didn't fly home with Xanax). They spend the cash at the drop, so hit them between landing and the restock. 🐌 lingers = flies often but usually stays hours.
+                    ★★★★ proven = a ★★★ buyer you already took $1m+ from in one mug. ★★★ almost sure = left right after 3+ restocks here in 14 days (repeat Xanax buyer; ~3 in 4 had $1m+ in your mugs). Players in hospital are listed below everyone you can hit, soonest out first (★★★ buyers mostly wait in hospital until the drop); in the last ~5 min before the drop, waiters in hospital rejoin the list with ⏰. ⚡ hit now = landed in the last 5 min and usually self-hosps soon after landing. 🛒 = landed while Xanax was in the shop (after the drop): they buy on arrival, so they go below the others until it sells out. Among the rest, starred players are listed first. For an hour after the drop, 😴 ★★★ players still here and offline go to the very top (they didn't fly home with Xanax). They spend the cash at the drop, so hit them between landing and the restock. 🐌 lingers = flies often but usually stays hours.
                     ⭐ = on your list: always checked every minute (tap ☆/⭐ on a name to add/remove).
                     Good to about ±1 min for the factions polled every minute. 🚫 next to a faction hides its players (tap the chip to undo); your own faction is always hidden.
                 </div>
