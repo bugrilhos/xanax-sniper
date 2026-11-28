@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Xanax Sniper (Standalone PDA + Graph + Zero-to-Drop + Ghost Cycle + Dynamic Ledger + Radar)
 // @namespace    http://tampermonkey.net/
-// @version      2.57.0
+// @version      2.58.0
 // @description  Xanax (UK/Japan/Canada/South Africa) + Shark Fin (Hawaii) + Meteorite Fragment (Argentina). Pure Zero-to-Drop logic with accurate Ghost-Drop detection (only after drop time passes) + Next-Cycle preview when takeoff is missed. v2.20.4: blip filter, restock-tail detection, median ghost roll + uncertainty window. v2.21.0: your own purchases count as witnessed drops. v2.22.0: WATCH tab (Japan Watch departure bursts). v2.23.0: incremental history cache (cuts Supabase egress ~99%). v2.24.0: Japan Watch departure bursts confirm restocks Prometheus missed. v2.25.0: review pass (late drops no longer shown as ghosts, full-length graph, fewer downloads). v2.26.0: RANK tab (factions and players who buy at the drop). v2.27.0: FFScouter + faction exclusions on RANK. v2.27.1: graphs and tabs load their data in parallel. v2.28.0: RANK splits drop buys into waited self-hospitalised vs out in the open. v2.29.0: quick button (load Ipecac/A+, med out, buy, fly home: one action per tap). v2.29.1: med out / fly home find Torn's buttons in phone pop-ups too.
 // @author       Michel Takahashi
 // @match        https://www.torn.com/travelagency.php*
@@ -1394,8 +1394,12 @@ const runStalkLogic = async (force = false) => {
         // Xanax in the shop right now: anyone who landed since the drop buys within seconds of landing, and the ones who
         // waited for it have just spent too -> they lose their priority until the stock runs out
         const inStock = localStorage.getItem('uks_target_country') === jc && globalCurrentQty > 0 && !!globalLastDropMs && now - globalLastDropMs < 3 * 3600000;
-        const spent = (p) => inStock && !blocked(p) && new Date(p.arr).getTime() >= globalLastDropMs - 60000 ? 1 : 0;
-        landed.sort((x, y) => (blocked(x) - blocked(y)) || (spent(x) - spent(y)) || (blocked(x) && (hospLeft(x) - hospLeft(y))) || (sleeper(y) - sleeper(x)) || (stars(y) - stars(x)) || (exactLand(y) - exactLand(x)) || (new Date(y.arr) - new Date(x.arr)));
+        // hasn't done anything in Torn since landing (we checked them after they landed and their last action is older
+        // than the landing): they can't have bought, so the cash they flew with is still on them
+        const afk = (p) => { if (!p.la_ts || !p.last_seen || p.hosp_now) return 0; const a = new Date(p.arr).getTime();
+            return new Date(p.last_seen).getTime() > a + 30000 && new Date(p.la_ts).getTime() < a - 60000 ? 1 : 0; };
+        const spent = (p) => inStock && !blocked(p) && !afk(p) && new Date(p.arr).getTime() >= globalLastDropMs - 60000 ? 1 : 0;
+        landed.sort((x, y) => (blocked(x) - blocked(y)) || (spent(x) - spent(y)) || (blocked(x) && (hospLeft(x) - hospLeft(y))) || (sleeper(y) - sleeper(x)) || (afk(y) - afk(x)) || (stars(y) - stars(x)) || (exactLand(y) - exactLand(x)) || (new Date(y.arr) - new Date(x.arr)));
         // usually puts themselves in hospital soon after landing: the window to hit them is right now
         const selfHabit = (p) => p.visits >= 3 && p.self_hosp_visits / p.visits >= 0.5;
         const hitNow = (p) => !p.hosp_now && exactLand(p) && (now - new Date(p.arr).getTime()) <= 5 * 60000 && selfHabit(p);
@@ -1421,6 +1425,7 @@ const runStalkLogic = async (force = false) => {
                 <div class="rk-n">${i + 1}</div>
                 <div class="rk-main">
                     ${pinStar(p)}<a class="rk-name" href="https://www.torn.com/profiles.php?XID=${p.id}" target="_blank">${escH(p.name || `#${p.id}`)}${p.level ? ` <span style="color:#777; font-weight:normal;">Lv ${p.level}</span>` : ''}</a>${laTag(p)}
+                    ${afk(p) ? `<div class="rk-sub"><b style="color:#ffcc33;">💤 nothing done since landing (last action ${formatHHMM(new Date(p.la_ts).getTime())}): can't have bought yet</b></div>` : ''}
                     ${spent(p) ? `<div class="rk-sub"><span style="color:#888;">🛒 landed with Xanax in the shop: probably bought on arrival</span></div>` : ''}
                     ${hitNow(p) && !spent(p) ? `<div class="rk-sub"><b style="color:#ff5555;" title="Puts themselves in hospital on ${p.self_hosp_visits} of ${p.visits} visits: once they do, you can't hit them until the drop">⚡ hit now · usually self-hosps within minutes</b></div>` : ''}
                     ${preDrop && p.hosp_now && p.self_now ? `<div class="rk-sub"><b style="color:#ffcc33;">⏰ drop ${toDrop > 0 ? `in ~${Math.max(1, Math.round(toDrop / 60000))}m` : 'now'} · waiting in hospital, about to med out</b></div>` : ''}
@@ -1515,7 +1520,7 @@ const runStalkLogic = async (force = false) => {
                     💸 = seen in hospital "Mugged by …" since landing (their cash was already taken; a mug + quick med-out between two checks can be missed, and rarely-checked factions miss more). 💵 = not seen mugged since landing.
                     🧥 = Clothing Store 7★+ (75% less from a mug), 👙 = Lingerie 5★+ (+50% speed/dex without armor), 💼 = Lingerie 10★; jobs are checked weekly.
                     🟢 Online / 🟡 Idle / ⚫ Offline · how long since their last action (players whose faction is checked rarely are re-read every 5 min in the country you're on; "(Xm old)" = when we last looked).
-                    ★★★★ proven = a ★★★ buyer you already took $1m+ from in one mug. ★★★ almost sure = left right after 3+ restocks here in 14 days (repeat Xanax buyer; ~3 in 4 had $1m+ in your mugs). Players in hospital are listed below everyone you can hit, soonest out first (★★★ buyers mostly wait in hospital until the drop); in the last ~5 min before the drop, waiters in hospital rejoin the list with ⏰. ⚡ hit now = landed in the last 5 min and usually self-hosps soon after landing. 🛒 = landed while Xanax was in the shop (after the drop): they buy on arrival, so they go below the others until it sells out. Among the rest, starred players are listed first. For an hour after the drop, 😴 ★★★ players still here and offline go to the very top (they didn't fly home with Xanax). They spend the cash at the drop, so hit them between landing and the restock. 🐌 lingers = flies often but usually stays hours.
+                    ★★★★ proven = a ★★★ buyer you already took $1m+ from in one mug. ★★★ almost sure = left right after 3+ restocks here in 14 days (repeat Xanax buyer; ~3 in 4 had $1m+ in your mugs). Players in hospital are listed below everyone you can hit, soonest out first (★★★ buyers mostly wait in hospital until the drop); in the last ~5 min before the drop, waiters in hospital rejoin the list with ⏰. ⚡ hit now = landed in the last 5 min and usually self-hosps soon after landing. 🛒 = landed while Xanax was in the shop (after the drop): they buy on arrival, so they go below the others until it sells out. 💤 = their last action is older than their landing (checked after they landed): they haven't bought anything, so the cash is still on them; listed right after 😴, before the stars, and never marked 🛒. Among the rest, starred players are listed first. For an hour after the drop, 😴 ★★★ players still here and offline go to the very top (they didn't fly home with Xanax). They spend the cash at the drop, so hit them between landing and the restock. 🐌 lingers = flies often but usually stays hours.
                     ⭐ = on your list: always checked every minute (tap ☆/⭐ on a name to add/remove).
                     Good to about ±1 min for the factions polled every minute. 🚫 next to a faction hides its players (tap the chip to undo); your own faction is always hidden.
                 </div>

@@ -21,9 +21,9 @@ w.eval(src); const d=w.document, wait=ms=>new Promise(r=>setTimeout(r,ms)); cons
   console.log(rows.length,'rows; 3star', tags.filter(t=>/★★★/.test(t)).length, '2star', tags.filter(t=>/★★ good/.test(t)).length, 'new', tags.filter(t=>/new here/.test(t)).length);
   tags.slice(0,10).forEach(t=>console.log('  ',t));
   const ls=[...v.querySelectorAll('.rk-row')].filter(r=>/landed|since/.test(T(r))&&!/lands in|landing now|lands between/.test(T(r)));
-  console.log('BANNER?', /Xanax in stock \(321\)/.test(v.textContent), '| 🛒 rows:', (v.textContent.match(/🛒 landed with Xanax/g)||[]).length);
+  console.log('BANNER?', /Xanax in stock \(321\)/.test(v.textContent), '| 🛒 rows:', (v.textContent.match(/🛒 landed with Xanax/g)||[]).length, '| 💤 rows:', (v.textContent.match(/💤 nothing done/g)||[]).length);
   console.log('LANDED ORDER (', ls.length, '):');
-  ls.forEach((r,k)=>{const t=T(r); if(k<12||/🏥/.test(t)&&k<70) console.log('   ',k+1, /🏥/.test(t)?'HOSP':'out', /🛒/.test(t)?'🛒':'', /⚡/.test(t)?'⚡':'', (t.match(/★+/)||[''])[0], (t.match(/landed (just now|\d+m ago)/)||[''])[0]);});
+  ls.forEach((r,k)=>{const t=T(r); if(k<12||/🏥/.test(t)&&k<70) console.log('   ',k+1, /🏥/.test(t)?'HOSP':'out', /🛒/.test(t)?'🛒':'', /💤 nothing/.test(t)?'💤':'', /⚡/.test(t)?'⚡':'', (t.match(/★+/)||[''])[0], (t.match(/landed (just now|\d+m ago)/)||[''])[0]);});
   v.querySelector('#sk-onlystar').click(); await wait(2500);
   const v2=d.getElementById('uks-stalk-view'); const r2=[...v2.querySelectorAll('.rk-row')];
   console.log('ONLY CARRIERS:', r2.length, 'rows, all carriers:', r2.every(r=>/★★/.test(T(r))), '| checkbox kept:', v2.querySelector('#sk-onlystar').checked);

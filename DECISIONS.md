@@ -4,6 +4,9 @@ Why things are the way they are, including ideas that were tried or proposed and
 
 ## 2026-11-28
 
+- **💤 AFK since landing** (his idea): a player whose last action is older than their landing, checked after they landed, can't have bought anything — even after a drop with stock in the shop — so they keep the cash. They're never marked 🛒 and sort right after 😴, before the stars. On the first live check ~20 of ~30 hittable landers in Japan matched (many fly and come back later).
+- **Mug reveal:** no in-game way found to see who mugged you while stealthed (shows "Someone"); a web search didn't turn up one either. Not built.
+
 - **★★ removed.** Honest re-test counting only drop buys made *before* each mug (what the script knows live): 3+ prior drop buys → 13 mugs, median $1.97m, 77% $1m+ (holds); 1–2 prior drop buys → 35 mugs, median $113k, 29% (below unrated players' $138k median). The first analysis counted drop buys after the mug too, which flattered ★★. Don't re-add a 1–2 drop-buy tier without a new out-of-sample test.
 - **In-stock handling.** First evening with stars: 8 of 13 mugs came 1–18 min *after* the 23:39 drop, while Xanax was in stock (everyone who lands buys within seconds; waiters already spent); before stars, mugs 0–10 min before a drop averaged $803k (35% $1m+). Now, while the SNIPE country has stock after a drop (≤ 3 h), a green banner says so and players who landed since the drop get 🛒 and sort below the others (above players in hospital).
 
