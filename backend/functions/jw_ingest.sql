@@ -4,8 +4,9 @@ CREATE OR REPLACE FUNCTION public.jw_ingest(p_faction integer, p_members jsonb, 
 AS $function$
 DECLARE m jsonb; pid int; d text; det text; nloc text; ncc text; pl text; nm text; lv int; hosp boolean; selfh boolean;
         mugd boolean; newmug boolean; mby text; found_old boolean; las text; lat timestamptz;
-        old public.jw_players; cnt int[] := ARRAY[0, 0, 0];
+        old public.jw_players; cnt int[] := ARRAY[0, 0, 0]; prev_scan timestamptz;
 BEGIN
+    SELECT last_scanned INTO prev_scan FROM public.jw_factions WHERE faction_id = p_faction AND last_scanned < p_now;
     FOR m IN SELECT jsonb_array_elements(p_members) LOOP
         pid := (m ->> 'id')::int;
         d   := m -> 'status' ->> 'description';
@@ -46,7 +47,7 @@ BEGIN
 
         IF old.loc <> nloc OR old.cc IS DISTINCT FROM ncc THEN
             INSERT INTO public.jw_transitions (at, prev_seen, player_id, faction_id, from_loc, to_loc, plane, from_cc, to_cc)
-            VALUES (p_now, old.last_seen, pid, p_faction, old.loc, nloc, pl, old.cc, ncc);
+            VALUES (p_now, CASE WHEN old.faction_id IS NOT DISTINCT FROM p_faction THEN GREATEST(old.last_seen, prev_scan) ELSE old.last_seen END, pid, p_faction, old.loc, nloc, pl, old.cc, ncc);
             IF old.loc = 'here' THEN
                 INSERT INTO public.jw_stays (player_id, faction_id, arrived_at, left_at, prev_seen, hosp, self_hosp, hosp_details, cc)
                 VALUES (pid, p_faction, old.since, p_now, old.last_seen, old.cur_visit_hosp, old.cur_visit_self,

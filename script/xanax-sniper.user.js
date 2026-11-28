@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Xanax Sniper (Standalone PDA + Graph + Zero-to-Drop + Ghost Cycle + Dynamic Ledger + Radar)
 // @namespace    http://tampermonkey.net/
-// @version      2.55.0
+// @version      2.56.0
 // @description  Xanax (UK/Japan/Canada/South Africa) + Shark Fin (Hawaii) + Meteorite Fragment (Argentina). Pure Zero-to-Drop logic with accurate Ghost-Drop detection (only after drop time passes) + Next-Cycle preview when takeoff is missed. v2.20.4: blip filter, restock-tail detection, median ghost roll + uncertainty window. v2.21.0: your own purchases count as witnessed drops. v2.22.0: WATCH tab (Japan Watch departure bursts). v2.23.0: incremental history cache (cuts Supabase egress ~99%). v2.24.0: Japan Watch departure bursts confirm restocks Prometheus missed. v2.25.0: review pass (late drops no longer shown as ghosts, full-length graph, fewer downloads). v2.26.0: RANK tab (factions and players who buy at the drop). v2.27.0: FFScouter + faction exclusions on RANK. v2.27.1: graphs and tabs load their data in parallel. v2.28.0: RANK splits drop buys into waited self-hospitalised vs out in the open. v2.29.0: quick button (load Ipecac/A+, med out, buy, fly home: one action per tap). v2.29.1: med out / fly home find Torn's buttons in phone pop-ups too.
 // @author       Michel Takahashi
 // @match        https://www.torn.com/travelagency.php*
@@ -61,6 +61,8 @@ let fetchInterval = null;
 let cachedZ2DIntervals = [];
 let activeChart = null;
 let globalRollStepMs = 0;
+// next expected drop for the SNIPE country, as SNIPE shows it (tip first, else the cycle prediction): { cc, ms, win, src }
+let globalNextDrop = null;
 
 // Grace period (ms) after a predicted DROP time before declaring Prometheus missed it (Ghost Drop)
 const GHOST_ROLL_GRACE_MS = 5 * 60000;
@@ -1384,7 +1386,17 @@ const runStalkLogic = async (force = false) => {
         const dropMs = localStorage.getItem('uks_target_country') === jc ? globalLastDropMs : null;
         const afterDrop = !!dropMs && now - dropMs >= 0 && now - dropMs < 3600000;
         const sleeper = (p) => afterDrop && stars(p) >= 3 && laState(p) === 'Offline' && !p.hosp_now ? 1 : 0;
-        landed.sort((x, y) => (sleeper(y) - sleeper(x)) || (stars(y) - stars(x)) || (exactLand(y) - exactLand(x)) || (new Date(y.arr) - new Date(x.arr)));
+        // ★★★ buyers mostly sit in hospital (self) until the drop: they can't be hit, so anyone in hospital goes below the
+        // players who are out, soonest-out first — except in the last few minutes before the drop, when waiters med out to buy
+        const nd = globalNextDrop && globalNextDrop.cc === jc ? globalNextDrop : null;
+        const toDrop = nd ? nd.ms - now : null;
+        const preDrop = toDrop != null && toDrop <= Math.max(5 * 60000, nd.win / 2 || 0) && toDrop > -5 * 60000;
+        const hospLeft = (p) => { const t = String(p.status || ''); const h = +(t.match(/(\d+)\s*hrs?/i) || [])[1] || 0, m = +(t.match(/(\d+)\s*mins?/i) || [])[1] || 0; return h * 60 + m; };
+        const blocked = (p) => p.hosp_now && !(preDrop && p.self_now) ? 1 : 0;
+        landed.sort((x, y) => (blocked(x) - blocked(y)) || (blocked(x) && (hospLeft(x) - hospLeft(y))) || (sleeper(y) - sleeper(x)) || (stars(y) - stars(x)) || (exactLand(y) - exactLand(x)) || (new Date(y.arr) - new Date(x.arr)));
+        // usually puts themselves in hospital soon after landing: the window to hit them is right now
+        const selfHabit = (p) => p.visits >= 3 && p.self_hosp_visits / p.visits >= 0.5;
+        const hitNow = (p) => !p.hosp_now && exactLand(p) && (now - new Date(p.arr).getTime()) <= 5 * 60000 && selfHabit(p);
         const sleepN = landed.filter(sleeper).length;
         // mugged since landing (seen in hospital "Mugged by …" during this stay)
         const mugInfo = (p) => {
@@ -1407,6 +1419,8 @@ const runStalkLogic = async (force = false) => {
                 <div class="rk-n">${i + 1}</div>
                 <div class="rk-main">
                     ${pinStar(p)}<a class="rk-name" href="https://www.torn.com/profiles.php?XID=${p.id}" target="_blank">${escH(p.name || `#${p.id}`)}${p.level ? ` <span style="color:#777; font-weight:normal;">Lv ${p.level}</span>` : ''}</a>${laTag(p)}
+                    ${hitNow(p) ? `<div class="rk-sub"><b style="color:#ff5555;" title="Puts themselves in hospital on ${p.self_hosp_visits} of ${p.visits} visits: once they do, you can't hit them until the drop">⚡ hit now · usually self-hosps within minutes</b></div>` : ''}
+                    ${preDrop && p.hosp_now && p.self_now ? `<div class="rk-sub"><b style="color:#ffcc33;">⏰ drop ${toDrop > 0 ? `in ~${Math.max(1, Math.round(toDrop / 60000))}m` : 'now'} · waiting in hospital, about to med out</b></div>` : ''}
                     ${sleeper(p) ? `<div class="rk-sub"><b style="color:#ffcc33;" title="★★★ buyer still here ${Math.round((now - dropMs) / 60000)} min after the drop and offline: didn't fly home with Xanax, so the cash is likely still on them">😴 offline after the drop · still here</b></div>` : ''}
                     <div class="rk-sub">${nowState(p)}</div>
                     <div class="rk-sub">${mugInfo(p)}</div>
@@ -1454,6 +1468,7 @@ const runStalkLogic = async (force = false) => {
                     ${mineN ? `<span style="color:#333;">|</span><span style="color:#ffcc33;">💰 <b>${mineN}</b> you mugged before</span>` : ''}
                     <span style="color:#333;">|</span><span>updated ${fmtAgo(stalkCache.ts)}</span>
                 </div>
+                ${preDrop ? `<div style="text-align:center; padding:6px; border:1px solid #6a5a1a; background:#2a2410; border-radius:4px; color:#ffcc33; font-weight:bold;">⏰ Drop ${toDrop > 0 ? `in ~${Math.max(1, Math.round(toDrop / 60000))} min` : 'now'}${nd.src === 'tip' ? ' (tip)' : ''}: waiters are medding out to buy — players waiting in hospital are listed with the rest</div>` : ''}
                 ${seg}
                 <div class="rk-filt">
                     <label style="color:#ffcc33;"><input type="checkbox" id="sk-onlymine" ${onlyMine ? 'checked' : ''}> 💰 Only ones I mugged</label>
@@ -1496,7 +1511,7 @@ const runStalkLogic = async (force = false) => {
                     💸 = seen in hospital "Mugged by …" since landing (their cash was already taken; a mug + quick med-out between two checks can be missed, and rarely-checked factions miss more). 💵 = not seen mugged since landing.
                     🧥 = Clothing Store 7★+ (75% less from a mug), 👙 = Lingerie 5★+ (+50% speed/dex without armor), 💼 = Lingerie 10★; jobs are checked weekly.
                     🟢 Online / 🟡 Idle / ⚫ Offline · how long since their last action (players whose faction is checked rarely are re-read every 5 min in the country you're on; "(Xm old)" = when we last looked).
-                    ★★★★ proven = a ★★★ buyer you already took $1m+ from in one mug. ★★★ almost sure = left right after 3+ restocks here in 14 days (repeat Xanax buyer; ~3 in 4 had $1m+ in your mugs). ★★ good bet = left right after 1–2 restocks and flies here often, usually gone within 90 min (~half had $1m+). Starred players are listed first. For an hour after the drop, 😴 ★★★ players still here and offline go to the very top (they didn't fly home with Xanax). They spend the cash at the drop, so hit them between landing and the restock. 🐌 lingers = flies often but usually stays hours.
+                    ★★★★ proven = a ★★★ buyer you already took $1m+ from in one mug. ★★★ almost sure = left right after 3+ restocks here in 14 days (repeat Xanax buyer; ~3 in 4 had $1m+ in your mugs). ★★ good bet = left right after 1–2 restocks and flies here often, usually gone within 90 min (~half had $1m+). Players in hospital are listed below everyone you can hit, soonest out first (★★★ buyers mostly wait in hospital until the drop); in the last ~5 min before the drop, waiters in hospital rejoin the list with ⏰. ⚡ hit now = landed in the last 5 min and usually self-hosps soon after landing. Among the rest, starred players are listed first. For an hour after the drop, 😴 ★★★ players still here and offline go to the very top (they didn't fly home with Xanax). They spend the cash at the drop, so hit them between landing and the restock. 🐌 lingers = flies often but usually stays hours.
                     ⭐ = on your list: always checked every minute (tap ☆/⭐ on a name to add/remove).
                     Good to about ±1 min for the factions polled every minute. 🚫 next to a faction hides its players (tap the chip to undo); your own faction is always hidden.
                 </div>
@@ -2232,6 +2247,7 @@ const updateHeaderAndDeparture = () => {
     tipUi(country, flightMs);
 
     const tipMs = tipGet(country);
+    globalNextDrop = tipMs ? { cc: country, ms: tipMs, win: 0, src: 'tip' } : null;
     if (tipMs && flightMs > 0) {
         const departMs = tipMs - flightMs, now = Date.now(), dropStr = formatHHMM(tipMs);
         dropEl.innerHTML = `${globalLastEmptyMs ? `Last Empty: <span style="color:#888;">${formatHHMM(globalLastEmptyMs)}</span> · ` : ''}<span style="color:${TIP_COLOR};">🕵 tip drop ${dropStr}</span>`;
@@ -2261,6 +2277,10 @@ const updateHeaderAndDeparture = () => {
     }
 
     const ghost = calcGhostCycle(globalLastEmptyMs, globalLastDropMs, globalCurrentQty, targetDelayMs, flightMs, Date.now(), globalRollStepMs, getSpreadMs(country));
+    if (!(ghost.isWaiting && ghost.reason === 'IN_STOCK') && ghost.targetLandingMs) {
+        const late = ghost.targetLandingMs < Date.now() - 10 * 60000 && ghost.nextCycleLandingMs;
+        globalNextDrop = { cc: country, ms: late ? ghost.nextCycleLandingMs : ghost.targetLandingMs, win: (late ? ghost.nextWindowMs : ghost.windowMs) || 0, src: 'pred' };
+    }
     const knownEmptyStr = formatHHMM(globalLastEmptyMs);
 
     if (ghost.isWaiting && ghost.reason === 'IN_STOCK') {

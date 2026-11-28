@@ -2,6 +2,7 @@
 
 Newest first. Copied from the install page; versions before 2.29 are summarized in the script @description.
 
+- **2.56.0**: STALKER: players in hospital listed below everyone you can hit (soonest out first); ⚡ hit now on fresh landers who usually self-hosp; ⏰ pre-drop banner when waiters med out. Backend: exact takeoff times fixed for every-minute factions (were ~4% exact).
 - **2.55.0**: STALKER: ★★★★ proven = a ★★★ buyer you already took $1m+ from in one mug; listed above ★★★
 - **2.54.3**: No more grey tooltip boxes on phones (TornPDA): tooltips are removed on touch screens, desktop keeps them
 - **2.54.2**: Quick button prep: no Morphine? It loads a 2nd A+ bag instead, so a spare med-out is always on board

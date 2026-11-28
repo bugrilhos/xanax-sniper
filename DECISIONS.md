@@ -2,6 +2,11 @@
 
 Why things are the way they are, including ideas that were tried or proposed and dropped. Newest first.
 
+## 2026-11-28
+
+- **Hospital-aware STALKER order.** 83% of ★★★ buyers self-hospitalize on most visits (land → hide in hospital → med out at the drop → buy → fly), so starring pushed untouchable players to the top. Now: anyone in hospital goes below the hittable players (soonest out first); in the last ~5 min before the expected drop (tip, else SNIPE prediction) self-hosp waiters rejoin the list with ⏰. ⚡ "hit now" marks exact landings ≤ 5 min ago who self-hosp on ≥ 50% of visits (★★★ mugs within 0–3 min of landing were 80% $1m+). Past "random wins" all came in the minutes right before a drop, when everyone has medded out.
+- **Bug fix: takeoff precision.** The 500s fix (skip writing unchanged 'other' rows seen < 30 min) left `last_seen` up to 30 min stale, so departures got `prev_seen` = stale value → only ~4% exact takeoffs → "landing soon" showed 1–3 players and the rest sat in "rough times". `jw_ingest` now uses the faction's previous scan time when the player was in the same faction. Every-minute factions went from 24% to 100% exact; discovery factions stay rough by nature.
+
 ## 2026-11-27
 
 - **★★★★ proven** = a ★★★ buyer he already took $1m+ from in one mug (his own mug log; other people's mug amounts are unknown). Uses best single mug, not total.
