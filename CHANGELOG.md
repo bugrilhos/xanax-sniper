@@ -1,0 +1,47 @@
+# Changelog
+
+Newest first. Copied from the install page; versions before 2.29 are summarized in the script @description.
+
+- **2.55.0**: STALKER: ★★★★ proven = a ★★★ buyer you already took $1m+ from in one mug; listed above ★★★
+- **2.54.3**: No more grey tooltip boxes on phones (TornPDA): tooltips are removed on touch screens, desktop keeps them
+- **2.54.2**: Quick button prep: no Morphine? It loads a 2nd A+ bag instead, so a spare med-out is always on board
+- **2.54.1**: Quick button prep in Torn also loads Morphine (Ipecac → A+ bag → Morphine), so a med-out item is always left for the way home; skipped if you have none
+- **2.54.0**: Quick button always keeps one med-out item (A+ bag, else Morphine) when clearing slots: DBK + med + 28 Xanax. Ipecac and extra meds are still trashed
+- **2.53.1**: Landed list back to 90 min for everyone (😴 offline ★★★ after the drop still go first)
+- **2.53.0**: STALKER: for an hour after the drop, ★★★ players still in the country and offline go to the top with a 😴 marker; ★★★ stay in the landed list up to 4 h
+- **2.52.0**: STALKER star ratings: ★★★ almost sure (3+ drop buys in 14 days) and ★★ good bet (1–2 drop buys + regular who leaves quickly), starred players listed first, Only ★★ and ★★★ filter
+- **2.51.1**: Clearer icons: 🧳 likely carrier and 💵 not seen mugged since landing; 💰 now only means money you mugged from that player
+- **2.51.0**: STALKER: 💰 likely carrier tag (5+ trips in 14 days, usually gone within 90 min) and 🐌 lingers tag on every player, plus a 💰 Only likely carriers filter
+- **2.50.0**: STALKER: last online next to every name (🟢 Online / 🟡 Idle / ⚫ Offline · time since their last action), from the faction lists already downloaded; players whose faction is checked rarely are re-read every 5 min for the country you are on.
+- **2.49.2**: Quick button: Morphine also meds you out. In hospital it uses the A+ bag first; if that does not get you out (or you have no bag) the next tap uses Morphine. Neither is trashed while you are in hospital.
+- **2.49.1**: Quick button fix: it now asks the Torn API (your key) on every tap in Japan whether you are in hospital, instead of trusting the page (which does not redraw after Ipecac). In hospital it meds out first and never trashes the A+ bag; out of hospital it trashes the blood bag last.
+- **2.49.0**: STALKER: ⭐ My list: players always checked every minute (37 from your Discord list). ⭐/☆ next to every name adds/removes; "My list" at the bottom shows where each one is (in Japan / flying to Japan / home) with an ID box to add more; ⭐ Only my list filter.
+- **2.48.1**: STALKER: rows of players you mugged before are highlighted (gold edge; brighter for $1m+ total), the strip counts them, and a 💰 Only ones I mugged filter shows just them.
+- **2.48.0**: STALKER: 💰 "you mugged N× · total (best) · when" on every player you have mugged before (gold = $1m+), from your own mug log.
+- **2.47.1**: 💸 MUGS: last mugs show the player's name instead of their ID (tap it for their profile).
+- **2.47.0**: 💸 New MUGS tab: money mugged today (TCT), 7 days, 30 days and lifetime, split Torn vs abroad; chart with Daily / Weekly / Monthly / Lifetime (tap a bar for its numbers); your last 15 mugs. The mug card left STALKER.
+- **2.46.1**: Fewer "Failed to load (HTTP 500)": a backend read that times out at a busy moment is retried once automatically (backend was also sped up).
+- **2.46.0**: 🕵 Tip drop: TCT / Mine buttons pick which clock the time you type is in (switching re-reads the box in that clock); the line beside it shows the other clock.
+- **2.45.1**: ⚔ attack buttons use Torn's new attack address (page.php), fixing "endpoint no longer available" on desktop.
+- **2.45.0**: STALKER: 🏪 bazaar open / closed tag on players landing and landed (checked once per trip by the backend).
+- **2.44.1**: STALKER: in "Landed, still in Japan", players with an exact landing time ("landed Xm ago") come first, newest first; the ones only known to a time range follow.
+- **2.44.0**: 💸 STALKER shows how much you mugged: last 30 days and lifetime, split into Torn vs abroad (from your own attack + travel logs, synced every 5 min).
+- **2.43.0**: Departure follows a trust order: 🕵 tip > 📡 Prometheus (and ★ your own buys) > ✈ fly-out bursts. A burst no longer moves the clock while Prometheus is still inside that cycle's window (a false burst could push the drop 2h late); it only dates a drop Prometheus missed, or fills in when Prometheus goes quiet. The header shows which source dated the last empty.
+- **2.42.0**: 🛰 WATCH and 🕶 STALKER follow the country list: Japan, the UK or South Africa (other countries show Japan). Bursts from all three feed the SNIPE/RADAR clocks. 🏆 RANK removed; its never-attack list and FF limit moved to STALKER (tap 🚫 next to a faction).
+- **2.41.0**: 🕶 STALKER landed list shows 💸 who was already mugged since landing (when and by whom; "someone" = stealthed), a mugged count in the strip, and a "Hide mugged" filter.
+- **2.40.0**: 🕶 STALKER keeps players after they land: a "Landed, still in Japan" list (last 90 min) shows whether each is in the open or in hospital (time left, reason, self or not), until they leave Japan.
+- **2.39.0**: ⚡ in Japan acts only when Xanax is in stock: in hospital → med out → trash everything trashable except Xanax (the DBK can't be trashed) → buy all that fits → fly home; also flies once the shelf runs dry after you bought some. Empty shelf and nothing bought: nothing happens.
+- **2.38.1**: every tap in Japan decides from what is true at that moment (in hospital → med out; else trash what blocks a slot → buy all that fits → fly home), whatever the label said. It never stops to ask.
+- **2.38.0**: ⚡ button makes no background requests to Torn's pages any more: the drop flash and automatic stock checks are gone. It reads the shop and your slots only when you tap it (one read + one action per tap), and otherwise uses what Torn's own page loaded and what's on screen.
+- **2.37.1**: empty shelf checked every 2 s (was 6 s), so drops that sell out in seconds still flash.
+- **2.37.0**: ⚡ button in Japan: in hospital → 💉 med out; Xanax in stock → 🗑 trash whatever is blocking a slot (one item per tap, name shown; never Xanax, never untrashable gear like your DBK) → 🛒 buy all that fits → ✈ fly home. The button flashes yellow while Xanax is in stock and you can still carry more; an empty shelf is checked every 6 s.
+- **2.36.0**: ⚡ button: when your slots are full but you hold fewer than 30 Xanax, it offers 🗑 Trash spare A+ bag (or Ipecac), one per tap, then 🛒 Buy 1. It only ever trashes A+ bags and Ipecac, never anything else.
+- **2.35.0**: ⚡ button: buys as many as your free travel slots allow (a weapon or unused item takes a spot) and offers Fly home once the slots are full. Med out only confirms when Torn asks to use the A+ bag; anything else (like a dump) is shown and not confirmed.
+- **2.34.0**: job tags on RANK and STALKER from a weekly job check (Sunday 23:00 TCT): 🧥 Clothing Store 7★+ = 75% less from a mug (ranked lower on Easiest, "Hide 🧥" filter), 👙 Lingerie 5★+ = +50% speed/dex without armor, 💼 Lingerie 10★ = business class, which STALKER now uses for airliner landing times.
+- **2.33.0**: 🕶 STALKER tab: players landing in Japan in the next 10 / 15 / 30 min, with a countdown, landing time (yours + TCT), plane, FF, self-hosp habit, drop buys and an attack button. Landing = takeoff seen by Japan Watch + their own flight time from their last flights. Your faction and RANK exclusions are hidden.
+- **2.32.1**: type the tip as digits: 0435 becomes 04:35 as you type (435 and 043530 work too).
+- **2.32.0**: 🕵 Tip drop (TCT) field on SNIPE: type the exact next-drop time in Torn City Time (e.g. 03:06). It shows your local time, a countdown, and sets the departure from it on SNIPE, RADAR and WATCH, in purple. The graph marks it ⚑ ahead of "now". 3 min after the tipped drop it clears itself and the model takes over; past tips stay on the graph to compare. Tips are per country.
+- **2.31.0**: RANK → Players has a "where now" filter: 🇯🇵 In Japan · ✈ To Japan · 🏥 Japan hosp · ✈ Flying home · ✓ Okay, with a count on each. Statuses refresh every 90 s and show how old they are when Japan Watch hasn't seen a player for a while.
+- **2.30.1**: spots hospital from Torn's tab title too ("Hospital 1:07:46"), so an Ipecac used in flight always leads to 💉 Med out on landing.
+- **2.30.0**: med out and fly home now send Torn's own requests directly (recorded in TornPDA): no more hunting for Use / Yes / Confirm, so they work the same on phone and desktop. Fly home still only when you hold the full amount, and then loads the flight page.
+- **2.29.1**: med out and fly home now find Torn's Use / Yes / Confirm buttons in TornPDA's pop-ups too, and say which step failed if one does.

@@ -1,0 +1,30 @@
+const fs=require('fs'); const {JSDOM}=require('jsdom');
+const src=fs.readFileSync('/home/claude/xs/torn-xanax-sniper-2.27.0.user.js','utf8');
+const dom=new JSDOM(`<div class="content-wrapper"></div>`,{runScripts:'outside-only',url:'https://www.torn.com/page.php?sid=travel'});
+const w=dom.window; w.localStorage.setItem('uks_target_country','jap'); w.localStorage.setItem('uks_api','TESTKEY');
+w.localStorage.setItem('uks_rank_view','players');
+let ffCalls=0, ffIds=0;
+w.fetch=async(url,o)=>{
+  if(url.includes('ffscouter')){ ffCalls++; const ids=new URL(url).searchParams.get('targets').split(','); ffIds+=ids.length; return {ok:true,json:async()=>ids.map((id,i)=>({player_id:+id,fair_fight:i%4===3?null:1+(i%5)*0.6,bs_estimate_human:(i+1)+'m'}))}; }
+  if(url.includes('/user/profile')) return {ok:true,json:async()=>({profile:{id:2261423,faction_id:50579}})};
+  if(url.includes('/basic')) return {ok:true,json:async()=>({basic:{name:'S.P.Q.R'}})};
+  if(/weav3r|api\.torn/.test(url)) return {ok:true,json:async()=>({listings:[{price:800000}]})};
+  const r=await fetch(url,o); return {ok:r.ok,status:r.status,json:async()=>r.json()}; };
+w.MutationObserver=class{observe(){}}; const errs=[]; w.addEventListener('error',e=>errs.push(e.message)); w.console.error=(...a)=>errs.push(a.join(' '));
+w.eval(src);
+const d=w.document, txt=()=>d.getElementById('uks-rank-view').textContent.replace(/\s+/g,' ').trim();
+const rows=()=>[...d.querySelectorAll('#uks-rank-view .rk-row')].map(r=>r.textContent.replace(/\s+/g,' ').trim());
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{ await wait(3000); d.getElementById('uks-tab-rank').click(); await wait(5000);
+  const t=txt(); console.log('chips/filter:', t.slice(t.indexOf('Only FF'), t.indexOf('Only FF')+170));
+  console.log('S.P.Q.R players shown:', rows().filter(r=>r.includes('S.P.Q.R')).length, '| hidden note:', (t.match(/\d+ players? hidden[^1]*/)||['none'])[0].slice(0,40));
+  console.log('rows:', rows().slice(0,3));
+  d.getElementById('rk-onlyhit').checked=true; d.getElementById('rk-onlyhit').dispatchEvent(new w.Event('change')); await wait(800);
+  console.log('only FF<=3 ->', rows().length, 'rows; any FF>3 shown?', rows().some(r=>/ (3\.[1-9]|[4-9]\.\d)\d/.test(r)));
+  d.querySelector('[data-seg="view"] [data-v="factions"]').dispatchEvent(new w.Event('click',{bubbles:true})); await wait(800);
+  const x=[...d.querySelectorAll('[data-excl]')][0]; const nm=x.dataset.name; x.click(); await wait(800);
+  console.log('excluded via 🚫:', nm, '| chip present:', [...d.querySelectorAll('.rk-chip')].map(c=>c.textContent.trim()));
+  d.querySelector('[data-seg="view"] [data-v="players"]').dispatchEvent(new w.Event('click',{bubbles:true})); await wait(800);
+  console.log(nm,'players shown now:', rows().filter(r=>r.includes(nm)).length, '| ff calls', ffCalls, 'ids', ffIds, '| errors', errs);
+  process.exit(0);
+})();

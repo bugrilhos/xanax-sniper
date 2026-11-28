@@ -1,0 +1,30 @@
+# Decisions log
+
+Why things are the way they are, including ideas that were tried or proposed and dropped. Newest first.
+
+## 2026-11-27
+
+- **★★★★ proven** = a ★★★ buyer he already took $1m+ from in one mug (his own mug log; other people's mug amounts are unknown). Uses best single mug, not total.
+- **Tooltips removed on phones.** TornPDA opens `title` tooltips as grey boxes that can't be closed; desktop keeps them.
+- **Quick button keeps one med-out item** (A+ bag, else Morphine) so he can med out if mugged on the way home → DBK + med + 28 Xanax. Ipecac and extra meds are trashed. Prep in Torn loads Morphine as a spare; no Morphine → a 2nd A+ bag.
+- **Landed list stays at 90 min for everyone.** Tried keeping ★★★ for 4 h (to catch players waiting for the drop) — rejected: after 4 h they've probably been mugged or have nothing on them.
+- **After the drop, offline ★★★ go first** (1 h window, out of hospital only; offline in hospital can't be hit). They didn't fly home with Xanax, so likely still holding cash, and can't react.
+- **Rejected: "arrival mode"** (pause the normal scan while he is abroad and poll ★★★ players' profiles every 5 s with the key pool). Feasible (profile cache is per key, ~30 s; 6 keys ≈ 5 s per player, ~15–17 players), but pausing the scan loses departures elsewhere, the fly-out burst detector and leaves holes in the history that feed stars/landings. Cons judged too big.
+- **Rejected for now: promote ★★★ factions to the every-minute list** — 67 more factions, tick already at 37–38 of 40 s. Alternative offered (show rough-time ★★★ in the main list) not taken yet.
+- **Stars** replace the 🧳 "likely carrier" tag. Only ★★ and ★★★ (a weak ★ tier was offered and declined: 18–20% $1m+, barely above unrated 14%). Thresholds come from his own mug data (see PROJECT.md table).
+- **One icon per meaning:** 💰 = money he mugged from that player only; 💵 = not seen mugged since landing; 💸 = mugged since landing; ★ = stars; ⭐/☆ = always-track list.
+- **Carrier profile analysis**: big mugs come from regulars who buy and leave (5+ trips, usual stay ≤ 90 min); landing freshness, level, time of day, Xanax stock and time-to-restock did not separate big from small mugs (he always hits fresh landers right before restocks).
+- **Pins expanded** to 76 players from Discord member lists (IDs shown in brackets; names without IDs not added — Discord names differ from Torn names). Hot list grew ~150 → 170 factions, ticks stayed ~37–38 s.
+- **Last online in STALKER** from faction member lists (free) + profile re-reads for non-hot players in the focus country (every 5 min each, 12/min cap).
+
+## Earlier (Nov 2026, same project)
+
+- **Departure trust order**: friend tip > Prometheus (and own buys) > fly-out scanner; a burst waits for Prometheus's window before it counts.
+- **Friend keys at 40 calls/min**, auto-throttle to 30 after 3 rate-limit (code 5) hits in an hour, restored after 24 h clean.
+- **Prometheus history pruned** (keep only rows where quantity changes; cost changes on almost every reading so cost was excluded from the rule) — old data had no value.
+- **Multi-country Japan Watch** (jap/uni/sou) following the SNIPE dropdown; RANK tab dropped in favour of STALKER (`jw_rank` kept for old clients).
+- **Bazaar open/closed** checked once per trip (can't change while flying/abroad).
+- **Exact landings first** in the landed list (arrival known within 5 min).
+- **Mugs moved to their own MUGS tab** with names instead of IDs; removed from STALKER except per-player "you mugged" line.
+- **Removed: automatic shop polling / blink on drop** — out of bounds for Torn's scripting rules. Quick button acts only on taps.
+- **500s fixed** with covering indexes, rewritten drops/buys queries, skipping unchanged writes, and one client retry on Supabase 5xx.

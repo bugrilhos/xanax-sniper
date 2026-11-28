@@ -1,0 +1,17 @@
+const fs=require('fs'); const {JSDOM}=require('jsdom');
+const src=fs.readFileSync('/home/claude/xs/torn-xanax-sniper-2.46.0.user.js','utf8');
+const dom=new JSDOM(`<div class="content-wrapper"></div>`,{runScripts:'outside-only',url:'https://www.torn.com/page.php?sid=travel',pretendToBeVisual:true});
+const w=dom.window; w.localStorage.setItem('uks_target_country','jap');
+Object.defineProperty(w.HTMLElement.prototype,'innerText',{get(){return this.textContent},set(v){this.textContent=v},configurable:true});
+w.fetch=async(url,o)=>{ if(/api\.torn|weav3r|ffscouter/.test(url)) return {ok:true,json:async()=>({})}; const r=await fetch(url,o); const j=await r.json(); return {ok:r.ok,status:r.status,json:async()=>j}; };
+w.MutationObserver=class{observe(){}}; const errs=[]; w.addEventListener('error',e=>errs.push(e.message));
+w.eval(src); const d=w.document, wait=ms=>new Promise(r=>setTimeout(r,ms)); const T=x=>x.textContent.replace(/\s+/g,' ').trim();
+const hh=new Date(Date.now()+3*3600e3); const v=String(hh.getUTCHours()).padStart(2,'0')+String(hh.getUTCMinutes()).padStart(2,'0');
+(async()=>{ await wait(2500);
+  const inp=d.getElementById('uks-tip'); const set=x=>{ inp.focus(); inp.value=x; inp.dispatchEvent(new w.Event('input')); inp.dispatchEvent(new w.Event('change')); inp.blur(); };
+  console.log('cc', d.getElementById('uks-country-select').value); set(v); await wait(300); console.log('box', inp.value, 'info', T(d.getElementById('uks-tip-info')), 'ls', w.localStorage.getItem('uks_tip_jap'), 'tz', w.localStorage.getItem('uks_tip_tz')); console.log('TCT mode typed',v,'->', T(d.getElementById('uks-tip-info')), '| stored', new Date(JSON.parse(w.localStorage.getItem('uks_tip_jap')).t).toISOString());
+  d.querySelector('#uks-tip-tz [data-tz="local"]').click(); await wait(300);
+  console.log('switch to Mine ->', 'box', inp.value, '|', T(d.getElementById('uks-tip-info')), '| stored', new Date(JSON.parse(w.localStorage.getItem('uks_tip_jap')).t).toISOString());
+  d.querySelector('#uks-tip-tz [data-tz="tct"]').click(); await wait(300);
+  console.log('back to TCT ->', 'box', inp.value, '|', T(d.getElementById('uks-tip-info')));
+  console.log('errors', errs); process.exit(0); })();

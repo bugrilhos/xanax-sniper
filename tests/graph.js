@@ -1,0 +1,8 @@
+const fs=require('fs'); const src=fs.readFileSync('/home/claude/xs/torn-xanax-sniper-2.25.0.user.js','utf8');
+const store={}; const ls={getItem:k=>store[k]??null,setItem:(k,v)=>{store[k]=String(v)}};
+let bytes=0,calls=0; const fw=async(url,h)=>{const r=await fetch(url,{headers:h}); const t=await r.text(); bytes+=t.length; calls++; if(!r.ok) throw 'HTTP '+r.status+' '+t.slice(0,100); return JSON.parse(t);};
+const body=src.slice(src.indexOf('const DB_URL'),src.indexOf('// ─── TRACKED'))+src.slice(src.indexOf('// ─── STOCK HISTORY CACHE'),src.indexOf('// ─── CSS ─'))+src.slice(src.indexOf('// Graph rows, oldest first'),src.indexOf('let graphExtras'));
+const L=new Function('fetchWrapper','localStorage',body+'\nreturn {getGraphRows};')(fw,ls);
+(async()=>{ for(const h of [6,24,24,48]){ bytes=0;calls=0; const r=await L.getGraphRows(206,'jap',h); const t=r.map(x=>Date.parse(x.created_at)); let sorted=true,dups=0,maxgap=0; for(let i=1;i<t.length;i++){ if(t[i]<t[i-1])sorted=false; if(t[i]===t[i-1])dups++; maxgap=Math.max(maxgap,t[i]-t[i-1]); }
+  console.log(`${h}h: ${r.length} rows, span ${((t[t.length-1]-t[0])/3600e3).toFixed(1)}h, sorted=${sorted} dups=${dups} maxgap=${(maxgap/60000).toFixed(0)}m, ${calls} calls ${Math.round(bytes/1024)}KB`); } })();
+(async()=>{ await new Promise(r=>setTimeout(r,4000)); const r=await L.getGraphRows(206,'jap',24); const t=r.map(x=>Date.parse(x.created_at)); for(let i=1;i<t.length;i++) if(t[i]-t[i-1]>5*60000) console.log('gap',new Date(t[i-1]).toISOString().slice(5,16),'->',new Date(t[i]).toISOString().slice(5,16)); const c=JSON.parse(store['uks_hist_206_jap']); console.log('cache oldest',c.r[c.r.length-1][0].slice(5,16)); })();

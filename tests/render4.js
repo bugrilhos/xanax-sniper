@@ -1,0 +1,18 @@
+const fs=require('fs'); const {JSDOM}=require('jsdom');
+const src=fs.readFileSync('/home/claude/xs/torn-xanax-sniper-2.25.0.user.js','utf8');
+const dom=new JSDOM(`<div class="content-wrapper"></div>`,{runScripts:'outside-only',url:'https://www.torn.com/page.php?sid=travel'});
+const w=dom.window; w.localStorage.setItem('uks_target_country','jap'); w.localStorage.setItem('uks_radardelay_jap','01:50'); w.localStorage.setItem('uks_flight_mins_jap','64');
+w.fetch=async(url,o)=>{ if(/weav3r|api\.torn/.test(url)) return {ok:true,json:async()=>({listings:[{price:800000}]})}; const r=await fetch(url,o); return {ok:r.ok,status:r.status,json:async()=>r.json()}; };
+w.MutationObserver=class{observe(){}}; const errs=[]; w.addEventListener('error',e=>errs.push(e.message)); w.console.error=(...a)=>errs.push(a.join(' '));
+w.eval(src);
+const d=w.document, txt=id=>d.getElementById(id).textContent.replace(/\s+/g,' ').trim();
+setTimeout(()=>{ console.log('SNIPE:',txt('uks-current-qty'),'|',txt('uks-last-drop'),'|',txt('uks-depart-label'),'=>',txt('uks-result'),'| z2d',txt('uks-recent-intervals'));
+  d.getElementById('uks-btn-history').click();
+  setTimeout(()=>{ console.log('GRAPH:',txt('uks-history-wrap').slice(0,160),'| svg',!!d.querySelector('#uks-history-wrap svg'));
+    d.getElementById('uks-tab-radar').click();
+    setTimeout(()=>{ console.log('RADAR:',txt('uks-radar-view').slice(0,420));
+      d.getElementById('uks-tab-watch').click();
+      setTimeout(()=>{ console.log('WATCH:',txt('uks-watch-view').slice(0,520)); console.log('errors:',errs); process.exit(0); },6000);
+    },7000);
+  },5000);
+},6000);

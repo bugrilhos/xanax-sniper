@@ -1,0 +1,20 @@
+const fs=require('fs'); const {JSDOM}=require('jsdom');
+const src=fs.readFileSync('/home/claude/xs/torn-xanax-sniper-2.47.0.user.js','utf8');
+const dom=new JSDOM(`<div class="content-wrapper"></div>`,{runScripts:'outside-only',url:'https://www.torn.com/page.php?sid=travel',pretendToBeVisual:true});
+const w=dom.window; w.localStorage.setItem('uks_target_country','jap');
+Object.defineProperty(w.HTMLElement.prototype,'innerText',{get(){return this.textContent},set(v){this.textContent=v},configurable:true});
+w.fetch=async(url,o)=>{ if(/api\.torn|weav3r|ffscouter/.test(url)) return {ok:true,json:async()=>({})}; const r=await fetch(url,o); const j=await r.json(); return {ok:r.ok,status:r.status,json:async()=>j}; };
+w.MutationObserver=class{observe(){}}; const errs=[]; w.addEventListener('error',e=>errs.push(e.message)); w.console.error=(...a)=>errs.push(a.join(' '));
+w.eval(src); const d=w.document, wait=ms=>new Promise(r=>setTimeout(r,ms)); const T=x=>x.textContent.replace(/\s+/g,' ').trim();
+(async()=>{ await wait(2500);
+  console.log('tabs:', [...d.querySelectorAll('.uks-tab')].map(t=>t.textContent).join(' | '));
+  d.getElementById('uks-tab-stalk').click(); await wait(4000);
+  console.log('stalker has mug card:', /Mugged · 30 days|Lifetime ·/.test(T(d.getElementById('uks-stalk-view'))));
+  d.getElementById('uks-tab-mug').click(); await wait(4000);
+  const v=d.getElementById('uks-mug-view');
+  console.log('MUGS:', T(v).slice(0,420));
+  for (const u of ['week','month','life','day']) { v.querySelector(`[data-seg="mugunit"] [data-v="${u}"]`).click(); await wait(2500);
+    const hits=v.querySelectorAll('.mug-hit'); hits[hits.length-1].dispatchEvent(new w.Event('click')); await wait(100);
+    console.log(u, 'bars', hits.length, 'rects', v.querySelectorAll('svg rect').length, '| pick:', T(v.querySelector('#mug-pick'))); }
+  console.log('recent rows:', v.querySelectorAll('a[href*="profiles.php"]').length);
+  console.log('errors', errs); process.exit(0); })();
