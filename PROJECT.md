@@ -70,7 +70,7 @@ Level, time of day and Xanax stock did **not** separate big from small mugs.
 - `jw_transitions` — every location change (from/to loc + cc, `prev_seen` = last check before it, so `at - prev_seen` is the uncertainty). Triggers learn flight legs and reset the bazaar flag.
 - `jw_stays` — one row per finished visit (arrived/left, hospital/self-hosp).
 - `jw_factions` — faction scores per country (how much they fly there) → which factions are "hot".
-- `jw_pins` — always-track list (76 players; their factions join the every-minute list, factionless ones get a profile call).
+- `jw_pins` — always-track list (99 players; their factions join the every-minute list, factionless ones get a profile call).
 - `jw_keys` — key pool: per-minute caps (friend keys 40/min; 3 code-5 rate-limit hits in an hour → 30/min, restored after 24 h clean). `jw_take_key` / `jw_call(url)`.
 - `jw_meta` — settings: `hot_n`=100 (Japan), `hot_n_uni`=20, `hot_n_sou`=20, focus country, sync token…
 - `jw_minutes`, `jw_minutes_cc` — per-minute snapshots for WATCH.

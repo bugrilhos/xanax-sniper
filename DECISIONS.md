@@ -2,6 +2,10 @@
 
 Why things are the way they are, including ideas that were tried or proposed and dropped. Newest first.
 
+## 2026-12-01
+
+- **Pins 76 → 99** from new Discord member-list screenshots (IDs in brackets; cut-off IDs matched by exact name when the visible digits agree; names without IDs not added). Hot list 158 → 168 factions; runs 35–37 s but discovery dropped to ~0–30 factions/min, so the every-minute list is near its budget.
+
 ## 2026-11-28
 
 - **💤 AFK since landing** (his idea): a player whose last action is older than their landing, checked after they landed, can't have bought anything — even after a drop with stock in the shop — so they keep the cash. They're never marked 🛒 and sort right after 😴, before the stars. On the first live check ~20 of ~30 hittable landers in Japan matched (many fly and come back later).
