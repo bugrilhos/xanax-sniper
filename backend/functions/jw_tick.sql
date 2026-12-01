@@ -6,7 +6,7 @@ DECLARE
     t0 timestamptz := clock_timestamp();
     nowt timestamptz := date_trunc('minute', now());
     f record; j jsonb; e jsonb; off int; pages int := 0;
-    hot int := 0; disc int := 0; fails int := 0; calls0 bigint; hot_ids int[];
+    hot int := 0; disc int := 0; fails int := 0; calls0 bigint; hot_ids int[]; pin_only int[];
 BEGIN
     IF NOT pg_try_advisory_xact_lock(424242) THEN RETURN; END IF;
     SELECT COALESCE(sum(total_calls), 0) INTO calls0 FROM public.jw_keys;
@@ -41,8 +41,11 @@ BEGIN
 
     -- 2. Hot set: pinned players' factions + factions where Japan / UK / South Africa runners keep turning up, every minute
     hot_ids := public.jw_hot_ids();
+    pin_only := public.jw_pin_only_ids();
     FOR f IN SELECT unnest(hot_ids) AS fid LOOP
         EXIT WHEN clock_timestamp() - t0 > interval '40 seconds';
+        -- pin-only factions: every 3rd minute, a third of them each minute (by faction id)
+        CONTINUE WHEN f.fid = ANY (pin_only) AND f.fid % 3 <> extract(minute FROM nowt)::int % 3;
         IF public.jw_scan_faction(f.fid, nowt) THEN hot := hot + 1; fails := 0; ELSE fails := fails + 1; EXIT WHEN fails >= 3; END IF;
     END LOOP;
 

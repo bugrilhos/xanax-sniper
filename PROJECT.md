@@ -77,7 +77,7 @@ Level, time of day and Xanax stock did **not** separate big from small mugs.
 - `jw_companies` — company ratings for job tags.
 
 `jw_tick()` runs every minute (budget ~45 s, hot loop stops at 40 s; ~37–41 s typical, ~170 hot factions + 50–75 discovery, 215–240 calls/min):
-1 HoF crawl → 1b pins → 2 hot factions (`jw_hot_ids`: pins first, then top N per country) → 2a bazaar checks (25/tick) → 2c last action for the STALKER focus country (12/min) → 2b jobs → 3 discovery → 4 minute snapshots.
+1 HoF crawl → 1b pins → 2 hot factions (`jw_hot_ids`: pins first, then top N per country; factions there only because of a pin — `jw_pin_only_ids` — are scanned every 3rd minute, a third per minute) → 2a bazaar checks (25/tick) → 2c last action for the STALKER focus country (12/min) → 2b jobs → 3 discovery → 4 minute snapshots.
 `jw_ingest(faction, members, now)` writes statuses (skips unchanged 'other' rows seen < 30 min ago, so a departure's `prev_seen` uses the faction's previous scan time instead of the stale `last_seen`).
 
 Client RPCs (anon): `jw_landing(p_minutes, p_country)`, `jw_panel`, `jw_bursts`, `jw_pin_list`, `jw_pin_set`, `jw_set_focus`, `jw_rank` (old clients only).

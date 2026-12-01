@@ -5,6 +5,7 @@ Why things are the way they are, including ideas that were tried or proposed and
 ## 2026-12-01
 
 - **Pins 76 → 99** from new Discord member-list screenshots (IDs in brackets; cut-off IDs matched by exact name when the visible digits agree; names without IDs not added). Hot list 158 → 168 factions; runs 35–37 s but discovery dropped to ~0–30 factions/min, so the every-minute list is near its budget.
+- **Pin-only factions every 3 minutes.** 47 of the 83 pinned factions were on the every-minute list only because of a pin (~47 calls/min). They're now scanned every 3rd minute, a third of them each minute (`faction_id % 3`), via `jw_pin_only_ids()` in `jw_tick`. Takeoffs/landings stay within ±3 min (still "exact"); discovery went from ~13–19 to ~30–47 factions/min (pool 3,072 → full cycle ~3 h → ~1.3 h). His idea of tracking pins only while he flies was rejected: their takeoff happens 1–2.5 h before they land, usually before he leaves, so it would be missed.
 
 ## 2026-11-28
 
