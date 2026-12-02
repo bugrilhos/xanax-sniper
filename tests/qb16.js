@@ -1,5 +1,5 @@
 const fs=require('fs'); const {JSDOM}=require('jsdom');
-const src=fs.readFileSync('/home/claude/xs/torn-xanax-sniper-2.54.2.user.js','utf8');
+const src=fs.readFileSync('/home/claude/xanax-sniper/script/xanax-sniper.user.js','utf8');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const NAMES={66:'Morphine',732:'Blood Bag : A+',1363:'Ipecac Syrup'};
 async function run(name, hasMorph, bagsOwned=5){

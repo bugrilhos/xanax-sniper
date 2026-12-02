@@ -1,5 +1,5 @@
 const fs=require('fs'); const {JSDOM}=require('jsdom');
-const src=fs.readFileSync('/home/claude/xs/torn-xanax-sniper-2.54.3.user.js','utf8');
+const src=fs.readFileSync('/home/claude/xanax-sniper/script/xanax-sniper.user.js','utf8');
 async function run(touch){
   const dom=new JSDOM(`<div class="content-wrapper"></div>`,{runScripts:'outside-only',url:'https://www.torn.com/page.php?sid=travel',pretendToBeVisual:true});
   const w=dom.window; w.localStorage.setItem('uks_target_country','jap'); w.localStorage.setItem('uks_api','K');
