@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Xanax Sniper (Standalone PDA + Graph + Zero-to-Drop + Ghost Cycle + Dynamic Ledger + Radar)
 // @namespace    http://tampermonkey.net/
-// @version      2.59.0
+// @version      2.60.0
 // @description  Xanax (UK/Japan/Canada/South Africa) + Shark Fin (Hawaii) + Meteorite Fragment (Argentina). Pure Zero-to-Drop logic with accurate Ghost-Drop detection (only after drop time passes) + Next-Cycle preview when takeoff is missed. v2.20.4: blip filter, restock-tail detection, median ghost roll + uncertainty window. v2.21.0: your own purchases count as witnessed drops. v2.22.0: WATCH tab (Japan Watch departure bursts). v2.23.0: incremental history cache (cuts Supabase egress ~99%). v2.24.0: Japan Watch departure bursts confirm restocks Prometheus missed. v2.25.0: review pass (late drops no longer shown as ghosts, full-length graph, fewer downloads). v2.26.0: RANK tab (factions and players who buy at the drop). v2.27.0: FFScouter + faction exclusions on RANK. v2.27.1: graphs and tabs load their data in parallel. v2.28.0: RANK splits drop buys into waited self-hospitalised vs out in the open. v2.29.0: quick button (load Ipecac/A+, med out, buy, fly home: one action per tap). v2.29.1: med out / fly home find Torn's buttons in phone pop-ups too.
 // @author       Michel Takahashi
 // @match        https://www.torn.com/travelagency.php*
@@ -2534,6 +2534,16 @@ const qbLoadHeld = async (force) => {
     return QB.held;
 };
 const qbBought = () => Math.max(QB.held || 0, QB.boughtNow);
+// cash on hand from Torn's own page text; our buys are taken off until the page shows a new amount
+const qbCash = () => {
+    const m = ((document.querySelector('#travel-root') || document.body).textContent || '').match(/and have\s*\$\s*([\d,]+)/i);
+    if (!m) return null;
+    const dom = +m[1].replace(/,/g, '');
+    if (dom !== QB.cashSeen) { QB.cashSeen = dom; QB.cashSpent = 0; }
+    return Math.max(0, dom - (QB.cashSpent || 0));
+};
+// how many the cash pays for (null = cash or price unknown: no limit from it)
+const qbAfford = (shop) => { const c = qbCash(); return c == null || !shop || !(shop.price > 0) ? null : Math.floor(c / shop.price); };
 const qbFree = () => QB.slots.filter(s => !s.itemID).length;          // spots left to carry anything
 const qbXanSlots = () => QB.slots.filter(s => s.itemID === QB.XANAX).length;
 // the one med-out item that is never trashed: the A+ bag if you have one, else Morphine
@@ -2581,17 +2591,20 @@ const qbBuy = async (fresh) => {
     // stock read at the moment of the tap: a few seconds is enough for it to change at a drop
     const [shop] = fresh ? [QB.shop] : await Promise.all([qbLoadShop(true), qbLoadInv(true)]);
     const held = Math.max(qbBought(), qbXanSlots());
-    const amount = Math.min(qbCap() - held, QB.slots.length ? qbFree() : 99, shop ? shop.stock : 0);
-    if (amount <= 0) return qbSay(shop ? 'Xanax sold out' : 'No Xanax in this shop');
+    const afford = qbAfford(shop);
+    const amount = Math.min(qbCap() - held, QB.slots.length ? qbFree() : 99, shop ? shop.stock : 0, afford == null ? 99 : afford);
+    if (amount <= 0) return qbSay(!shop ? 'No Xanax in this shop' : shop.stock <= 0 ? 'Xanax sold out'
+        : afford === 0 ? `Not enough cash: ${formatMoney(qbCash())} on hand, ${formatMoney(shop.price)} each` : 'Nothing to buy');
     const j = await qbTorn(`buy&itemID=${QB.XANAX}&amount=${amount}`);
     if (j.success) {
         const got = +j.amount || amount;
+        QB.cashSpent = (QB.cashSpent || 0) + (+j.total || got * ((shop && shop.price) || 0));
         QB.boughtNow = Math.max(QB.boughtNow, (QB.held || 0)) + got;
         if (QB.shop) QB.shop.stock = Math.max(0, QB.shop.stock - got);          // keep the label true without re-reading
         let left = got;
         for (const x of QB.slots) { if (left <= 0) break; if (!x.itemID) { Object.assign(x, { itemID: QB.XANAX, name: 'Xanax', trash: false, action: '' }); left--; } }
     }
-    qbSay(qbClean(j.message) || (j.success ? 'Bought' : 'Buy failed'));
+    qbSay((qbClean(j.message) || (j.success ? 'Bought' : 'Buy failed')) + (j.success && afford != null && amount === afford && amount < qbCap() - held ? ' · all your cash allowed' : ''));
     QB.heldAt = 0;
 };
 // ── no background requests to Torn's pages: the button only reads the shop / slots when you tap it.
@@ -2634,8 +2647,14 @@ const qbPlan = () => {
     if (want <= 0) return { k: 'home', label: '✈ Fly home', sub: `${held}/${qbCap()} Xanax held` };
     if (!QB.shopAt) return { k: 'go', label: '🛒 Check & buy Xanax', sub: 'tap: reads the shop, then trashes / buys / flies' };
     if (!shop) return { k: 'go', label: '🛒 No Xanax here', sub: 'tap to check again' };
-    if (shop.stock <= 0) return held > 0 ? { k: 'home', label: '✈ Fly home', sub: `${held} Xanax · shelf empty` }
-        : { k: 'go', label: '🛒 Check stock', sub: `0 at ${new Date(QB.shopAt).toLocaleTimeString()} · need ${want}` };
+    if (shop.stock <= 0) {
+        if (held > 0) return { k: 'home', label: '✈ Fly home', sub: `${held} Xanax · shelf empty` };
+        // waiting in hospital for the drop: clear junk now, so at the drop it's only med out → buy → fly
+        // (all meds stay while you're in hospital; Ipecac is done once you're in)
+        const pre = qbHosp() && QB.slots.find(x => x.itemID && x.itemID !== QB.XANAX && x.trash && !QB.MEDS.includes(x.itemID));
+        if (pre) return { k: 'trash', pre: true, slot: pre, label: `🗑 Trash ${pre.name || 'item'}`, sub: 'before the drop, while you wait in hospital' };
+        return { k: 'go', label: '🛒 Check stock', sub: `0 at ${new Date(QB.shopAt).toLocaleTimeString()} · need ${want}` };
+    }
     const fit = Math.min(want, shop.stock);
     // Xanax to buy: clear every slot first (anything trashable that isn't Xanax; the DBK can't be trashed),
     // except ONE med-out item (A+ bag first, else Morphine) so you can still get out of hospital if you're mugged
@@ -2644,18 +2663,23 @@ const qbPlan = () => {
     const junks = QB.slots.filter(x => x.itemID && x.itemID !== QB.XANAX && x.trash && x !== keep && !(qbHosp() && QB.MEDS.includes(x.itemID)));
     const junk = junks.find(x => !QB.MEDS.includes(x.itemID)) || junks[0];
     if (junk) return { k: 'trash', slot: junk, label: `🗑 Trash ${junk.name || 'item'}`, sub: `clearing slots for Xanax · stock ${shop.stock.toLocaleString()}` };
-    const n = Math.min(fit, qbFree());
-    if (n > 0) return { k: 'buy', amount: n, label: `🛒 Buy ${n} Xanax`, sub: `stock ${shop.stock.toLocaleString()} at last check` };
+    const afford = qbAfford(shop);
+    const n = Math.min(fit, qbFree(), afford == null ? 99 : afford);
+    if (n > 0) return { k: 'buy', amount: n, label: `🛒 Buy ${n} Xanax`, sub: `stock ${shop.stock.toLocaleString()} at last check${afford != null && n === afford && afford < Math.min(fit, qbFree()) ? ' · all your cash allows' : ''}` };
+    if (afford === 0 && qbFree() > 0) return { k: 'home', label: '✈ Fly home', sub: `not enough cash for Xanax (${formatMoney(qbCash())})` };
     return { k: 'home', label: '✈ Fly home', sub: `${held} Xanax · travel slots full${keep ? ` · kept ${keep.itemID === QB.ITEMS.morph.id ? 'Morphine' : 'A+ bag'}` : ''}` };
 };
 // every tap in Japan decides from what is true at that moment, whatever the label said.
-// Nothing happens unless there is Xanax to buy; then: in hospital → med out → trash everything trashable but Xanax
-// and one med-out item (the DBK and other gear can't be trashed) → buy all that fits → fly home
+// Before the drop, while you wait in hospital: trash junk (never meds), so the drop itself is med out → buy → fly.
+// With Xanax in stock: in hospital → med out → trash anything left but Xanax and one med-out item (the DBK and other
+// gear can't be trashed) → buy all that fits and your cash pays for → fly home
 const qbGo = async () => {
     await Promise.all([qbLoadShop(true), qbLoadInv(true), qbLoadHeld(), qbLoadStatus()]);
     const held = Math.max(qbBought(), qbXanSlots());
     if (held < qbCap() && !(QB.shop && QB.shop.stock > 0)) {
         if (held > 0) return qbHome(true, true);   // bought what there was and the shelf is empty: go
+        const pre = qbPlan();
+        if (pre.k === 'trash' && pre.pre) return qbTrash(pre.slot, true);   // waiting in hospital: clear junk before the drop
         return qbSay(!QB.shop ? 'No Xanax in this shop' : 'Xanax: 0 · nothing done');
     }
     if (qbHosp() && held < qbCap()) return qbMedOut(true);
@@ -2706,7 +2730,7 @@ const qbTrash = async (slot, fresh) => {
 const qbHome = async (fresh, shelfEmpty) => {
     if (!fresh) await qbLoadInv(true);
     const held = Math.max(qbBought(), qbXanSlots());
-    if (!shelfEmpty && held < qbCap() && (!QB.slots.length || qbFree() > 0)) return qbSay(`Only ${held}/${qbCap()} Xanax and ${qbFree()} free slot${qbFree() === 1 ? '' : 's'}: not flying`);
+    if (!shelfEmpty && held < qbCap() && (!QB.slots.length || qbFree() > 0) && qbAfford(QB.shop) !== 0) return qbSay(`Only ${held}/${qbCap()} Xanax and ${qbFree()} free slot${qbFree() === 1 ? '' : 's'}: not flying`);
     const j = await qbTorn('travelHome', { method: 'POST' });
     qbSay(qbClean(j.message) || (j.success ? 'Flying home' : 'Torn refused the flight'));
     if (j.success) setTimeout(() => location.reload(), 1200);   // what Torn's own Continue does: load the flight page
