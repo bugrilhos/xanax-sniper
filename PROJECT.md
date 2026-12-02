@@ -32,7 +32,7 @@ Panel on Torn's travel page, tabs:
 
 | Tab | What it does |
 |---|---|
-| 🎯 SNIPE | Drop timing for the country/item picked in the dropdown (Xanax UK/Japan/Canada/South Africa, Shark Fin Hawaii, Meteorite Argentina). "Zero-to-Drop" logic from Prometheus stock history, ghost-drop detection, departure time. Friend tip field with TCT / my-timezone buttons. **Trust order: friend tip > Prometheus (and own buys) > Japan Watch fly-out bursts.** A burst stays "pending" until Prometheus's window passes (dueBy = anchor + k·step + lateTol + grace) or Prometheus has been stale > 5 min. |
+| 🎯 SNIPE | Drop timing for the country/item picked in the dropdown (Xanax UK/Japan/Canada/South Africa, Shark Fin Hawaii, Meteorite Argentina). "Zero-to-Drop" logic from Prometheus stock history, ghost-drop detection, departure time. Friend tip field with TCT / my-timezone buttons; 📡 RH button under it stores a Public key for the paid Torn Restock Helper feed, whose restock time fills the tip box by itself. **Trust order: typed tip > Restock Helper feed > Prometheus (and own buys) > Japan Watch fly-out bursts.** A burst stays "pending" until Prometheus's window passes (dueBy = anchor + k·step + lateTol + grace) or Prometheus has been stale > 5 min. |
 | 📡 RADAR | All countries at a glance. |
 | 📒 LEDGER | His purchases (from the purchase log via Supabase). |
 | 🛰 WATCH | Japan Watch panel: departures/arrivals per minute, bursts (`jw_panel`, `jw_bursts`). Follows the dropdown country (jap/uni/sou). |

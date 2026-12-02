@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Xanax Sniper (Standalone PDA + Graph + Zero-to-Drop + Ghost Cycle + Dynamic Ledger + Radar)
 // @namespace    http://tampermonkey.net/
-// @version      2.58.0
+// @version      2.59.0
 // @description  Xanax (UK/Japan/Canada/South Africa) + Shark Fin (Hawaii) + Meteorite Fragment (Argentina). Pure Zero-to-Drop logic with accurate Ghost-Drop detection (only after drop time passes) + Next-Cycle preview when takeoff is missed. v2.20.4: blip filter, restock-tail detection, median ghost roll + uncertainty window. v2.21.0: your own purchases count as witnessed drops. v2.22.0: WATCH tab (Japan Watch departure bursts). v2.23.0: incremental history cache (cuts Supabase egress ~99%). v2.24.0: Japan Watch departure bursts confirm restocks Prometheus missed. v2.25.0: review pass (late drops no longer shown as ghosts, full-length graph, fewer downloads). v2.26.0: RANK tab (factions and players who buy at the drop). v2.27.0: FFScouter + faction exclusions on RANK. v2.27.1: graphs and tabs load their data in parallel. v2.28.0: RANK splits drop buys into waited self-hospitalised vs out in the open. v2.29.0: quick button (load Ipecac/A+, med out, buy, fly home: one action per tap). v2.29.1: med out / fly home find Torn's buttons in phone pop-ups too.
 // @author       Michel Takahashi
 // @match        https://www.torn.com/travelagency.php*
@@ -146,7 +146,8 @@ const fmtWindow = (ms) => ms >= 60000 ? ` ±${Math.round(ms / 60000)}m` : '';
 // While a tip is set for a country it replaces the model's next drop everywhere (Snipe, Radar, Watch, graph);
 // 3 minutes after the tipped drop it clears itself and the model takes over again. Past tips stay on the graph.
 const TIP_COLOR = '#cc77ff', TIP_KEEP_MS = 3 * 60000;
-const tipGet = (cc) => {
+// the tip you typed (wins while it's set)
+const tipManual = (cc) => {
     try {
         const o = JSON.parse(localStorage.getItem('uks_tip_' + cc) || 'null');
         if (!o || !o.t) return 0;
@@ -154,11 +155,59 @@ const tipGet = (cc) => {
         return o.t;
     } catch (e) { return 0; }
 };
+
+// ─── RESTOCK HELPER (paid restock times by Sperudisperu's Torn Restock Helper) ─────────────────────────
+// With your own subscription for a country, its server gives the next restock time of every item there, from many
+// players watching the shops: the same times the friend tips come from. It needs a PUBLIC key (checked before saving:
+// the key is sent to that server, which only uses it to see who you are). Read every 3 min (every 30 s while it has
+// no good answer), like their own script. We only read; we never send it anything else.
+const RH_URL = 'https://torn-restock.7sg86m7jds.workers.dev/v1/restocks', RH_KEY = 'uks_rh_key', RH_DATA = 'uks_rh_data';
+const RH_WHERE = { jap: ['Japan', 'Xanax'], uni: ['United Kingdom', 'Xanax'], sou: ['South Africa', 'Xanax'], can: ['Canada', 'Xanax'],
+                   haw: ['Hawaii', 'Shark Fin'], arg: ['Argentina', 'Meteorite Fragment'] };
+const rhKey = () => localStorage.getItem(RH_KEY) || '';
+const rhData = () => { try { return JSON.parse(localStorage.getItem(RH_DATA) || '{}') || {}; } catch (e) { return {}; } };
+let rhBusy = false;
+const rhRead = async (force) => {
+    const key = rhKey(); if (!key || rhBusy) return;
+    const cur = rhData(), now = Date.now();
+    const every = !cur.got || now - cur.got > 10 * 60000 ? 30000 : 3 * 60000;
+    if (!force && cur.tried && now - cur.tried < every) return;
+    rhBusy = true;
+    localStorage.setItem(RH_DATA, JSON.stringify(Object.assign(cur, { tried: now })));
+    try {
+        const j = await fetchOnce(RH_URL, { 'X-Torn-Key': key });
+        if (!j || !j.ok) throw new Error((j && j.error) || 'bad answer');
+        const out = { tried: now, got: Date.now(), error: '', player: j.player ? { id: j.player.id, name: String(j.player.name || '').slice(0, 40) } : null, subs: {}, data: {} };
+        (Array.isArray(j.subs) ? j.subs : []).forEach(x => { if (x && x.country && +x.until > now) out.subs[x.country] = +x.until; });
+        Object.keys(j.data || {}).forEach(c => {
+            const e = j.data[c]; if (!e || !Array.isArray(e.items)) return;
+            const items = {};
+            e.items.slice(0, 80).forEach(it => { if (it && it.name) items[String(it.name)] = { stock: Number.isInteger(it.stock) ? it.stock : null, restock: +it.restock > 0 ? +it.restock : null }; });
+            out.data[c] = { at: +e.at || 0, items };
+        });
+        localStorage.setItem(RH_DATA, JSON.stringify(out));
+        // keep their restock times on the history graph like typed tips
+        Object.keys(RH_WHERE).forEach(cc => { const t = rhTip(cc); if (t) { const log = tipLog(cc); if (!log.includes(t)) localStorage.setItem('uks_tiplog_' + cc, JSON.stringify([...log, t].sort((a, b) => a - b))); } });
+    } catch (e) {
+        localStorage.setItem(RH_DATA, JSON.stringify(Object.assign(rhData(), { error: String(e && e.message ? e.message : e).replace(/^HTTP 401$/, 'key refused (401)').slice(0, 120) })));
+    }
+    rhBusy = false;
+};
+// the next restock for this country's item from the feed (also for 3 min after it, like a tip)
+const rhTip = (cc) => {
+    const w = RH_WHERE[cc]; if (!w || !rhKey()) return 0;
+    const d = rhData(), now = Date.now();
+    if (!(d.subs && d.subs[w[0]] > now)) return 0;
+    const e = d.data && d.data[w[0]] && d.data[w[0]].items[w[1]];
+    return e && e.restock && e.restock > now - TIP_KEEP_MS ? e.restock : 0;
+};
+const tipGet = (cc) => tipManual(cc) || rhTip(cc);
+const tipSrc = (cc) => tipManual(cc) ? 'tip' : rhTip(cc) ? 'rh' : '';
 const tipLog = (cc) => { try { return (JSON.parse(localStorage.getItem('uks_tiplog_' + cc) || '[]') || []).filter(t => t > Date.now() - 48 * 3600e3); } catch (e) { return []; } };
 const tipSet = (cc, ms) => {
     try {
-        if (!ms) { const t = tipGet(cc); localStorage.removeItem('uks_tip_' + cc); if (t) localStorage.setItem('uks_tiplog_' + cc, JSON.stringify(tipLog(cc).filter(x => x !== t))); return; }
-        const old = tipGet(cc);
+        if (!ms) { const t = tipManual(cc); localStorage.removeItem('uks_tip_' + cc); if (t) localStorage.setItem('uks_tiplog_' + cc, JSON.stringify(tipLog(cc).filter(x => x !== t))); return; }
+        const old = tipManual(cc);
         localStorage.setItem('uks_tip_' + cc, JSON.stringify({ t: ms, set: Date.now() }));
         localStorage.setItem('uks_tiplog_' + cc, JSON.stringify([...tipLog(cc).filter(x => x !== old && x !== ms), ms].sort((a, b) => a - b)));
     } catch (e) {}
@@ -1040,7 +1089,7 @@ const runWatchLogic = async () => {
                     so a <span style="color:#ff7777;">red bar</span> marks a restock even when it sold out before Prometheus looked
                     (<span style="color:#ffaa55;">👻 Prom missed</span>). The counts cover the factions where ${JN.short} runners show up most, not all of Torn. Players in hospital there (self-hosp or mugged) count as in ${JN.name}; they can't buy or fly until they're out.
                     Switch country with the country list on SNIPE. UK and South Africa tracking started Nov 19, so their bursts and flight times fill in over the first days.
-                    Trust order for the departure time: 🕵 tip &gt; 📡 Prometheus (and ★ your own buys) &gt; ✈ fly-out bursts. A burst never overrules Prometheus:
+                    Trust order for the departure time: 🕵 tip you typed &gt; 📡 Restock Helper time (needs your own subscription + Public key, set under the tip box) &gt; 📡 Prometheus (and ★ your own buys) &gt; ✈ fly-out bursts. A burst never overrules Prometheus:
                     it only dates a drop once Prometheus has let that cycle's window pass with the shelf empty (it missed the drop), or when Prometheus has gone quiet.
                 </div>
             </div>`;
@@ -1477,7 +1526,7 @@ const runStalkLogic = async (force = false) => {
                     <span style="color:#333;">|</span><span>updated ${fmtAgo(stalkCache.ts)}</span>
                 </div>
                 ${inStock && !preDrop ? `<div style="text-align:center; padding:6px; border:1px solid #2a5a3a; background:#10241a; border-radius:4px; color:#88ddaa;">🟢 Xanax in stock (${globalCurrentQty}) since ${formatHHMM(globalLastDropMs)}: new landers spend within seconds. Best mugs are in the ~10 min before the next drop.</div>` : ''}
-                ${preDrop ? `<div style="text-align:center; padding:6px; border:1px solid #6a5a1a; background:#2a2410; border-radius:4px; color:#ffcc33; font-weight:bold;">⏰ Drop ${toDrop > 0 ? `in ~${Math.max(1, Math.round(toDrop / 60000))} min` : 'now'}${nd.src === 'tip' ? ' (tip)' : ''}: waiters are medding out to buy — players waiting in hospital are listed with the rest</div>` : ''}
+                ${preDrop ? `<div style="text-align:center; padding:6px; border:1px solid #6a5a1a; background:#2a2410; border-radius:4px; color:#ffcc33; font-weight:bold;">⏰ Drop ${toDrop > 0 ? `in ~${Math.max(1, Math.round(toDrop / 60000))} min` : 'now'}${nd.src === 'tip' ? ' (tip)' : nd.src === 'rh' ? ' (Restock Helper)' : ''}: waiters are medding out to buy — players waiting in hospital are listed with the rest</div>` : ''}
                 ${seg}
                 <div class="rk-filt">
                     <label style="color:#ffcc33;"><input type="checkbox" id="sk-onlymine" ${onlyMine ? 'checked' : ''}> 💰 Only ones I mugged</label>
@@ -2229,16 +2278,19 @@ const tipUi = (cc, flightMs) => {
     if (!t) {
         if (document.activeElement !== inp) inp.value = '';
         const v = inp.value.trim(), bad = v && !parseTip(v) && !/^(\d{0,2}|\d{0,2}[:h.]\d?|\d{5})$/.test(v);   // no warning mid-typing
-        info.innerHTML = bad ? `<span style="color:#f77;">use HH:MM (${tipZone() === 'local' ? 'your time' : 'TCT'})</span>` : '<span style="color:#555;">friend\'s exact drop time · clears itself after</span>';
+        info.innerHTML = bad ? `<span style="color:#f77;">use HH:MM (${tipZone() === 'local' ? 'your time' : 'TCT'})</span>` : `<span style="color:#555;">friend's exact drop time · clears itself after${rhKey() ? ' · 📡 no Restock Helper time for this country' : ''}</span>`;
         if (x) x.style.display = 'none';
         return;
     }
     if (document.activeElement !== inp) inp.value = fmtTipBox(t);
-    const now = Date.now();
-    info.innerHTML = (tipZone() === 'local' ? `= <b style="color:${TIP_COLOR};">${fmtTct(t)}</b> TCT` : `= <b style="color:${TIP_COLOR};">${formatHHMM(t)}</b> your time`)
+    const now = Date.now(), rh = tipSrc(cc) === 'rh';
+    if (rh) { const d = rhData(), w = RH_WHERE[cc], at = d.data && d.data[w[0]] ? d.data[w[0]].at : 0;
+        info.innerHTML = `<b style="color:${TIP_COLOR};">📡 Restock Helper</b>${at ? ` <span style="color:#666;">(report ${fmtIn(now - at) === 'now' ? 'just now' : fmtIn(now - at) + ' ago'})</span>` : ''} · `; }
+    else info.innerHTML = '';
+    info.innerHTML += (tipZone() === 'local' ? `= <b style="color:${TIP_COLOR};">${fmtTct(t)}</b> TCT` : `= <b style="color:${TIP_COLOR};">${formatHHMM(t)}</b> your time`)
         + ` · ${t > now ? `in ${fmtIn(t - now)}` : 'dropping now'}`
         + (flightMs > 0 ? ` · depart <b style="color:${TIP_COLOR};">${formatHHMM(t - flightMs)}</b>` : '');
-    if (x) x.style.display = '';
+    if (x) x.style.display = rh ? 'none' : '';
 };
 
 const updateHeaderAndDeparture = () => {
@@ -2256,18 +2308,18 @@ const updateHeaderAndDeparture = () => {
     tipUi(country, flightMs);
 
     const tipMs = tipGet(country);
-    globalNextDrop = tipMs ? { cc: country, ms: tipMs, win: 0, src: 'tip' } : null;
+    globalNextDrop = tipMs ? { cc: country, ms: tipMs, win: 0, src: tipSrc(country) || 'tip' } : null;
     if (tipMs && flightMs > 0) {
         const departMs = tipMs - flightMs, now = Date.now(), dropStr = formatHHMM(tipMs);
-        dropEl.innerHTML = `${globalLastEmptyMs ? `Last Empty: <span style="color:#888;">${formatHHMM(globalLastEmptyMs)}</span> · ` : ''}<span style="color:${TIP_COLOR};">🕵 tip drop ${dropStr}</span>`;
+        dropEl.innerHTML = `${globalLastEmptyMs ? `Last Empty: <span style="color:#888;">${formatHHMM(globalLastEmptyMs)}</span> · ` : ''}<span style="color:${TIP_COLOR};">${tipSrc(country) === 'rh' ? '📡 RH' : '🕵 tip'} drop ${dropStr}</span>`;
         resEl.style.background = '#26143a'; resEl.style.borderColor = TIP_COLOR; resEl.style.color = TIP_COLOR;
         if (now <= departMs) {
             resEl.innerText = formatHHMM(departMs); resEl.style.padding = '10px 4px';
             resEl.title = `Tip: drop at ${fmtTct(tipMs)} TCT (${dropStr} your time) − ${flightMinsVal} min flight`;
-            if (resLabelEl) { resLabelEl.innerText = `🕵 Depart (Tip drop ${dropStr})`; resLabelEl.style.color = TIP_COLOR; }
+            if (resLabelEl) { resLabelEl.innerText = `${tipSrc(country) === 'rh' ? '📡' : '🕵'} Depart (${tipSrc(country) === 'rh' ? 'Restock Helper' : 'Tip'} drop ${dropStr})`; resLabelEl.style.color = TIP_COLOR; }
         } else {
-            resEl.innerHTML = `🕵 ${formatHHMM(departMs)}<div style="font-size:9px; font-weight:normal; margin-top:2px;">PASSED · DROP ${dropStr} IN ${fmtIn(tipMs - now)}</div>`; resEl.style.padding = '6px 4px';
-            if (resLabelEl) { resLabelEl.innerText = `🕵 Tip drop ${dropStr}`; resLabelEl.style.color = TIP_COLOR; }
+            resEl.innerHTML = `${tipSrc(country) === 'rh' ? '📡' : '🕵'} ${formatHHMM(departMs)}<div style="font-size:9px; font-weight:normal; margin-top:2px;">PASSED · DROP ${dropStr} IN ${fmtIn(tipMs - now)}</div>`; resEl.style.padding = '6px 4px';
+            if (resLabelEl) { resLabelEl.innerText = `${tipSrc(country) === 'rh' ? '📡 Restock Helper' : '🕵 Tip'} drop ${dropStr}`; resLabelEl.style.color = TIP_COLOR; }
         }
         return;
     }
@@ -2829,6 +2881,16 @@ const buildPanel = () => {
                 <input type="text" id="uks-tip" class="uks-input" placeholder="HH:MM" inputmode="numeric" style="width:64px; flex:none; padding:5px; font-size:13px; border-color:${TIP_COLOR}55; color:${TIP_COLOR};">
                 <span id="uks-tip-clear" title="Clear the tip" style="display:none; cursor:pointer; color:#888; border:1px solid #333; border-radius:4px; padding:2px 6px; font-size:11px;">✕</span>
                 <span id="uks-tip-info" style="font-size:10px; color:#888; flex:1; min-width:150px;"></span>
+                <span id="uks-rh-toggle" title="Restock Helper: paid exact restock times (your own subscription)" style="cursor:pointer; color:#888; border:1px solid #333; border-radius:4px; padding:2px 6px; font-size:11px; flex:none;">📡 RH</span>
+            </div>
+            <div id="uks-rh-box" style="display:none; padding:0 12px 10px; font-size:11px; color:#aaa;">
+                <div style="color:#888; margin-bottom:5px;">Paid exact restock times from Torn Restock Helper (Sperudisperu). Needs your own subscription for the country (bought from a provider) and a <b>Public</b> key, which is sent to the Restock Helper server; it's refused here if it isn't Public. When it has a time, it fills the tip box by itself (a time you type still wins).</div>
+                <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                    <input type="password" id="uks-rh-key" class="uks-input" placeholder="16-character Public key" autocomplete="off" style="width:170px; flex:none; padding:5px; font-size:12px;">
+                    <span id="uks-rh-save" style="cursor:pointer; color:#cc77ff; border:1px solid #cc77ff55; border-radius:4px; padding:3px 8px;">Save</span>
+                    <span id="uks-rh-del" style="cursor:pointer; color:#888; border:1px solid #333; border-radius:4px; padding:3px 8px;">Remove</span>
+                </div>
+                <div id="uks-rh-status" style="margin-top:5px;"></div>
             </div>
 
             <div class="uks-footer">
@@ -2955,8 +3017,41 @@ const buildPanel = () => {
         updateHeaderAndDeparture();
     });
     document.getElementById('uks-tip-clear').addEventListener('click', () => { document.getElementById('uks-tip').value = ''; tipChanged(); });
+    // Restock Helper key: only a Public key is accepted (checked with Torn's key/info before it's ever sent to their server)
+    const rhStatus = (msg) => {
+        const el = document.getElementById('uks-rh-status'); if (!el) return;
+        if (msg) { el.innerHTML = msg; return; }
+        const d = rhData(), now = Date.now();
+        if (!rhKey()) { el.innerHTML = '<span style="color:#666;">No key saved.</span>'; return; }
+        const subs = Object.keys(d.subs || {}).filter(c => d.subs[c] > now);
+        el.innerHTML = (d.player ? `Key: <b>${escH(d.player.name)}</b> [${d.player.id}] · ` : '')
+            + (d.got ? (subs.length ? `subscribed: ${subs.map(c => `<b>${escH(c)}</b> (until ${new Date(d.subs[c]).toLocaleDateString([], { day: '2-digit', month: 'short' })})`).join(', ')}` : '<span style="color:#f77;">no active subscription on this key</span>') : 'checking…')
+            + (d.got ? ` · checked ${fmtIn(now - d.got) === 'now' ? 'just now' : fmtIn(now - d.got) + ' ago'}` : '')
+            + (d.error ? ` · <span style="color:#f77;">⚠ ${escH(d.error)}</span>` : '');
+    };
+    document.getElementById('uks-rh-toggle').addEventListener('click', () => {
+        const b = document.getElementById('uks-rh-box'); b.style.display = b.style.display === 'none' ? 'block' : 'none'; rhStatus();
+    });
+    document.getElementById('uks-rh-save').addEventListener('click', async () => {
+        const k = document.getElementById('uks-rh-key').value.trim();
+        if (!/^[A-Za-z0-9]{16}$/.test(k)) { rhStatus('<span style="color:#f77;">That isn\'t a 16-character Torn key.</span>'); return; }
+        rhStatus('Checking the key with Torn…');
+        try {
+            const j = await fetchOnce('https://api.torn.com/v2/key/info?key=' + k);
+            const acc = j && j.info && j.info.access;
+            if (!acc) throw new Error(j && j.error ? j.error.error : 'no answer');
+            if (acc.level !== 1) { rhStatus(`<span style="color:#f77;">This is a ${escH(acc.type || 'non-Public')} key. Only a <b>Public</b> key may go to the Restock Helper server: create one in Torn → Preferences → API (type Public).</span>`); return; }
+        } catch (e) { rhStatus(`<span style="color:#f77;">Couldn't check the key: ${escH(String(e && e.message || e))}</span>`); return; }
+        localStorage.setItem(RH_KEY, k); localStorage.removeItem(RH_DATA);
+        document.getElementById('uks-rh-key').value = '';
+        rhStatus('Saved. Asking Restock Helper…');
+        await rhRead(true); rhStatus(); updateHeaderAndDeparture();
+    });
+    document.getElementById('uks-rh-del').addEventListener('click', () => { localStorage.removeItem(RH_KEY); localStorage.removeItem(RH_DATA); rhStatus(); updateHeaderAndDeparture(); });
+    rhRead(false).then(() => updateHeaderAndDeparture());
     setInterval(() => {   // countdown + auto-clear even between data refreshes
         const cc = document.getElementById('uks-country-select')?.value; if (!cc) return;
+        rhRead(false).then(() => { if (document.getElementById('uks-rh-box')?.style.display === 'block') rhStatus(); });
         const had = document.getElementById('uks-tip-clear')?.style.display === '';
         updateHeaderAndDeparture();
         if (had && !tipGet(cc) && document.getElementById('uks-history-wrap').style.display === 'block') fetchAndRenderHistory(true);

@@ -2,6 +2,7 @@
 
 Newest first. Copied from the install page; versions before 2.29 are summarized in the script @description.
 
+- **2.59.0**: 📡 Restock Helper: with your own subscription and a Public key (📡 RH next to the tip box), its exact restock time fills the tip box by itself; a time you type still wins. Only Public keys are accepted.
 - **2.58.0**: STALKER: 💤 nothing done since landing (last action older than the landing): can't have bought, cash still on them; listed near the top and never marked 🛒.
 - **2.57.0**: Stars: ★★ removed (failed the before-the-mug test); only ★★★ and ★★★★. While Xanax is in stock after a drop: green banner, and players who landed since the drop (🛒 bought on arrival) go below the others.
 - **2.56.0**: STALKER: players in hospital listed below everyone you can hit (soonest out first); ⚡ hit now on fresh landers who usually self-hosp; ⏰ pre-drop banner when waiters med out. Backend: exact takeoff times fixed for every-minute factions (were ~4% exact).

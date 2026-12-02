@@ -2,6 +2,11 @@
 
 Why things are the way they are, including ideas that were tried or proposed and dropped. Newest first.
 
+## 2026-12-02
+
+- **Torn Restock Helper** (Sperudisperu [4047071], Greasy Fork 605684, v3.3.14) analysed: one-tap Self-Hospitalize (incompatible blood bag / Ipecac) → phone alarm before the paid exact restock time → Discharge → Buy max. That routine is why most ★★★ buyers sit in hospital; their windows are the minutes before they self-hosp and the seconds between discharge and buy. The friend tips come from its paid feed.
+- **Restock Helper feed in the script** (his request): `GET https://torn-restock.7sg86m7jds.workers.dev/v1/restocks` with header `X-Torn-Key` (CORS allows torn.com). Uses only HIS OWN subscription and key; only a Public key is accepted (`/v2/key/info` → `access.level === 1`, checked before the key is ever sent there). Read every 3 min (30 s while failing), like their own client; nothing is sent back (no "seen" reports). Trust order: typed tip > Restock Helper > Prometheus > bursts — `tipGet()` = `tipManual() || rhTip()`, so every view that used the tip uses the feed too. Not tested against the live server (no subscription key available); tested with a mocked answer in the same shape as their client parses.
+
 ## 2026-12-01
 
 - **Pins 76 → 99** from new Discord member-list screenshots (IDs in brackets; cut-off IDs matched by exact name when the visible digits agree; names without IDs not added). Hot list 158 → 168 factions; runs 35–37 s but discovery dropped to ~0–30 factions/min, so the every-minute list is near its budget.
