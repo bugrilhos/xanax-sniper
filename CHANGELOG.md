@@ -2,6 +2,7 @@
 
 Newest first. Copied from the install page; versions before 2.29 are summarized in the script @description.
 
+- **backend 2026-12-02**: Fixed HTTP 500s (panel calls timing out) and jw_tick deadlocks: `jw_stay_prof_refresh` now 4 s instead of 16–40 s and skips rows the tick has locked.
 - **2.60.3**: Quick button follows his trip: med out with Morphine first (A+ bag only if no Morphine) → trash everything but the DBK and one A+ bag → buy → fly.
 - **2.60.2**: Quick button keeps the DBK + one A+ bag (no A+ left → all free slots get Xanax); Ipecac, Morphine and any non-A+ blood bag are trashed (Morphine only after a buy went through); A+ and Morphine stay while you're in hospital.
 - **2.60.1**: Quick button safety: never trashes the DBK/gear or your last med-out item (any blood bag or Morphine); a spare med goes only when it's the last thing in the way of the last Xanax; Torn's 'in hospital' reply switches straight to med out.
