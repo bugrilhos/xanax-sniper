@@ -41,7 +41,7 @@ Panel on Torn's travel page, tabs:
 
 **Quick button** (floating, travel page only; one tap = one game action):
 - In Torn: 🧪 add Ipecac → 🩸 add A+ bag → 💊 add Morphine (none? a 2nd A+ bag) → ✓ ready.
-- Abroad, each tap decides from fresh shop + inventory + API status. Before the drop, while in hospital: trash junk (never meds). Otherwise nothing unless Xanax is in stock → in hospital: med out (A+ bag, else Morphine; confirms only if Torn's question names that item) → trash everything but the DBK and **one A+ blood bag** (Ipecac and non-A+ bags put him in hospital = junk; Morphine only after a buy went through; `qbCanTrash`) → buy what fits and the cash on hand pays for (DBK + A+ bag + 28 Xanax, or DBK + 29 if the A+ bag was used) → fly home (also when the cash can't buy more).
+- Abroad, each tap decides from fresh shop + inventory + API status. Before the drop, while in hospital: trash junk (never meds). Otherwise nothing unless Xanax is in stock → in hospital: med out (Morphine first, A+ bag only if no Morphine; confirms only if Torn's question names that item) → trash everything but the DBK and **one A+ blood bag** (Ipecac — used in the air before landing — and non-A+ bags put him in hospital = junk; `qbCanTrash`) → buy what fits and the cash on hand pays for (DBK + A+ bag + 28 Xanax, or DBK + 29 if the A+ bag was used) → fly home (also when the cash can't buy more).
 - Hospital state: Torn API (`user basic`) on each tap wins; also watches Torn's own `useItem` replies.
 
 **Phones:** all `title` tooltips inside the panel are stripped when `(hover: none)` (TornPDA shows them as boxes that can't be closed).

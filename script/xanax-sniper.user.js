@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Xanax Sniper (Standalone PDA + Graph + Zero-to-Drop + Ghost Cycle + Dynamic Ledger + Radar)
 // @namespace    http://tampermonkey.net/
-// @version      2.60.2
+// @version      2.60.3
 // @description  Xanax (UK/Japan/Canada/South Africa) + Shark Fin (Hawaii) + Meteorite Fragment (Argentina). Pure Zero-to-Drop logic with accurate Ghost-Drop detection (only after drop time passes) + Next-Cycle preview when takeoff is missed. v2.20.4: blip filter, restock-tail detection, median ghost roll + uncertainty window. v2.21.0: your own purchases count as witnessed drops. v2.22.0: WATCH tab (Japan Watch departure bursts). v2.23.0: incremental history cache (cuts Supabase egress ~99%). v2.24.0: Japan Watch departure bursts confirm restocks Prometheus missed. v2.25.0: review pass (late drops no longer shown as ghosts, full-length graph, fewer downloads). v2.26.0: RANK tab (factions and players who buy at the drop). v2.27.0: FFScouter + faction exclusions on RANK. v2.27.1: graphs and tabs load their data in parallel. v2.28.0: RANK splits drop buys into waited self-hospitalised vs out in the open. v2.29.0: quick button (load Ipecac/A+, med out, buy, fly home: one action per tap). v2.29.1: med out / fly home find Torn's buttons in phone pop-ups too.
 // @author       Michel Takahashi
 // @match        https://www.torn.com/travelagency.php*
@@ -2444,7 +2444,7 @@ const renderIntervals = () => {
 //   addSlotItem {itemID} · actionForm + useItem {slotID} · buy&itemID&amount · travelHome. Nothing runs without your tap.
 const QB = {
     ITEMS: { ipecac: { id: 1363, name: 'Ipecac Syrup', icon: '🧪' }, bag: { id: 732, name: 'Blood Bag : A+', icon: '🩸' }, morph: { id: 66, name: 'Morphine', icon: '💊' } },
-    MEDS: [732, 66],              // what can get you out of hospital abroad, in the order they're used: A+ blood bag, then Morphine
+    MEDS: [66, 732],              // what gets you out of hospital abroad, in the order used: Morphine first (the A+ bag is the one you fly home with), A+ bag if there's no Morphine
     XANAX: 206,
     dataAt: 0,                    // when shop + slots were last read (only ever on your tap, or from Torn's own page loads)
     busy: false, lastTap: 0, msg: '', msgT: 0,
@@ -2583,7 +2583,7 @@ const qbStep = async () => {
     if (where === 'abroad') {
         await qbLoadHeld();   // API (your purchase log), not a page request
         if (qbHosp()) {
-            return qbHasMed() ? { k: 'med', label: '💉 Med out', sub: 'A+ bag, else Morphine · only if Xanax is in stock' }
+            return qbHasMed() ? { k: 'med', label: '💉 Med out', sub: 'Morphine, else A+ bag · only if Xanax is in stock' }
                 : { k: 'idle', label: '🏥 In hospital', sub: 'no A+ bag or Morphine in travel inventory' };
         }
         return qbPlan();
@@ -2673,28 +2673,22 @@ const qbPlan = () => {
         return { k: 'go', label: '🛒 Check stock', sub: `0 at ${new Date(QB.shopAt).toLocaleTimeString()} · need ${want}` };
     }
     const fit = Math.min(want, shop.stock);
-    // Xanax to buy: clear every slot first (anything trashable that isn't Xanax; the DBK can't be trashed),
-    // except ONE med-out item (A+ bag first, else Morphine) so you can still get out of hospital if you're mugged
-    // on the way: DBK + med + 28 Xanax on 30 slots. Ipecac and any extra meds get trashed.
+    // Xanax to buy: clear every slot first: you fly home with the DBK + one A+ bag + 28 Xanax (DBK + 29 if the A+ bag
+    // was used to med out). Never the DBK or the kept A+ bag; nothing med-like while you're in hospital.
     const keep = qbKeepMed();
-    // junk first (Ipecac etc.), then buy into the free slots, and only then a SPARE med if it's the one thing in the
-    // way of the last Xanax: a spare med is never gone before the Xanax it makes room for can be bought
-    // Morphine waits until a buy has gone through (a buy only works out of hospital), in case you were just mugged
-    const junk = QB.slots.find(x => qbCanTrash(x) && !qbIsMed(x));
+    // out of hospital: everything but the DBK and one A+ bag goes (Morphine, Ipecac, other blood bags, a 2nd A+ bag…)
+    const junk = QB.slots.find(x => qbCanTrash(x) && !qbIsMed(x)) || QB.slots.find(x => qbCanTrash(x));
     if (junk) return { k: 'trash', slot: junk, label: `🗑 Trash ${junk.name || 'item'}`, sub: `clearing slots for Xanax · stock ${shop.stock.toLocaleString()}` };
     const afford = qbAfford(shop);
     const n = Math.min(fit, qbFree(), afford == null ? 99 : afford);
     if (n > 0) return { k: 'buy', amount: n, label: `🛒 Buy ${n} Xanax`, sub: `stock ${shop.stock.toLocaleString()} at last check${afford != null && n === afford && afford < Math.min(fit, qbFree()) ? ' · all your cash allows' : ''}` };
     if (afford === 0 && qbFree() > 0) return { k: 'home', label: '✈ Fly home', sub: `not enough cash for Xanax (${formatMoney(qbCash())})` };
-    const spare = (afford == null || afford > 0) ? (QB.slots.find(x => qbCanTrash(x) && x.itemID === QB.ITEMS.morph.id) || QB.slots.find(x => qbCanTrash(x) && qbIsAplus(x))) : null;
-    if (spare) return { k: 'trash', slot: spare, label: spare.itemID === QB.ITEMS.morph.id ? '🗑 Trash Morphine' : '🗑 Trash 2nd A+ bag',
-        sub: `room for more Xanax${keep ? ' · keeping one A+ bag' : ''}` };
     return { k: 'home', label: '✈ Fly home', sub: `${held} Xanax · travel slots full${keep ? ' · kept A+ bag' : ''}` };
 };
 // every tap in Japan decides from what is true at that moment, whatever the label said.
-// Before the drop, while you wait in hospital: trash junk (never the A+ bag or Morphine), so the drop itself is
-// med out → buy → fly. With Xanax in stock: in hospital → med out → trash everything but the DBK and one A+ bag
-// (Morphine, Ipecac, other blood bags…) → buy all that fits and your cash pays for → fly home
+// Your trip: Ipecac in the air just before landing → land in hospital → at the drop: med out (Morphine, else the A+
+// bag) → trash everything but the DBK and one A+ bag → buy all that fits and your cash pays for → fly home.
+// Before the drop, while you wait in hospital, a tap already trashes junk (never the A+ bag or Morphine).
 const qbGo = async () => {
     await Promise.all([qbLoadShop(true), qbLoadInv(true), qbLoadHeld(), qbLoadStatus()]);
     const held = Math.max(qbBought(), qbXanSlots());
@@ -2714,7 +2708,7 @@ const qbGo = async () => {
 // Torn's Use → Yes is one item use: actionForm (the "Would you like to use…?" question) then useItem, same slotID
 const qbMedOut = async (fresh) => {
     if (!fresh) await qbLoadInv(true);
-    // A+ blood bag first; Morphine if there's no bag, or if the bag didn't get you out (next tap)
+    // Morphine first (keeps the A+ bag for the flight home); the A+ bag if there's no Morphine or it didn't get you out (next tap)
     const slot = QB.MEDS.map(id => QB.slots.find(s => s.itemID === id)).find(Boolean);
     if (!slot) return qbSay('No A+ bag or Morphine in the travel inventory');
     const medName = slot.itemID === QB.ITEMS.morph.id ? 'Morphine' : 'A+ bag';
