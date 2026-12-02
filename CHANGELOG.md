@@ -2,6 +2,7 @@
 
 Newest first. Copied from the install page; versions before 2.29 are summarized in the script @description.
 
+- **2.60.2**: Quick button keeps the DBK + one A+ bag (no A+ left → all free slots get Xanax); Ipecac, Morphine and any non-A+ blood bag are trashed (Morphine only after a buy went through); A+ and Morphine stay while you're in hospital.
 - **2.60.1**: Quick button safety: never trashes the DBK/gear or your last med-out item (any blood bag or Morphine); a spare med goes only when it's the last thing in the way of the last Xanax; Torn's 'in hospital' reply switches straight to med out.
 - **2.60.0**: Quick button: while you wait in hospital before the drop it trashes junk (never meds), so the drop is just med out → buy → fly; buys only what your cash pays for, then flies home.
 - **2.59.0**: 📡 Restock Helper: with your own subscription and a Public key (📡 RH next to the tip box), its exact restock time fills the tip box by itself; a time you type still wins. Only Public keys are accepted.
