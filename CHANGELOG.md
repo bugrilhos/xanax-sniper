@@ -2,6 +2,7 @@
 
 Newest first. Copied from the install page; versions before 2.29 are summarized in the script @description.
 
+- **2.61.0**: 🕶 Who mugged me (MUGS tab): your stealthed mugs with FF and Plunder clue; tap one → players Japan Watch saw there at that minute (or landing home/taking off around a Torn mug), ranked by FFScouter stat fit + time to their landing/takeoff. Backend `jw_mug_suspects`.
 - **backend 2026-12-02**: Fixed HTTP 500s (panel calls timing out) and jw_tick deadlocks: `jw_stay_prof_refresh` now 4 s instead of 16–40 s and skips rows the tick has locked.
 - **2.60.3**: Quick button follows his trip: med out with Morphine first (A+ bag only if no Morphine) → trash everything but the DBK and one A+ bag → buy → fly.
 - **2.60.2**: Quick button keeps the DBK + one A+ bag (no A+ left → all free slots get Xanax); Ipecac, Morphine and any non-A+ blood bag are trashed (Morphine only after a buy went through); A+ and Morphine stay while you're in hospital.

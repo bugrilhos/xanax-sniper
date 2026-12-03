@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Xanax Sniper (Standalone PDA + Graph + Zero-to-Drop + Ghost Cycle + Dynamic Ledger + Radar)
 // @namespace    http://tampermonkey.net/
-// @version      2.60.3
+// @version      2.61.0
 // @description  Xanax (UK/Japan/Canada/South Africa) + Shark Fin (Hawaii) + Meteorite Fragment (Argentina). Pure Zero-to-Drop logic with accurate Ghost-Drop detection (only after drop time passes) + Next-Cycle preview when takeoff is missed. v2.20.4: blip filter, restock-tail detection, median ghost roll + uncertainty window. v2.21.0: your own purchases count as witnessed drops. v2.22.0: WATCH tab (Japan Watch departure bursts). v2.23.0: incremental history cache (cuts Supabase egress ~99%). v2.24.0: Japan Watch departure bursts confirm restocks Prometheus missed. v2.25.0: review pass (late drops no longer shown as ghosts, full-length graph, fewer downloads). v2.26.0: RANK tab (factions and players who buy at the drop). v2.27.0: FFScouter + faction exclusions on RANK. v2.27.1: graphs and tabs load their data in parallel. v2.28.0: RANK splits drop buys into waited self-hospitalised vs out in the open. v2.29.0: quick button (load Ipecac/A+, med out, buy, fly home: one action per tap). v2.29.1: med out / fly home find Torn's buttons in phone pop-ups too.
 // @author       Michel Takahashi
 // @match        https://www.torn.com/travelagency.php*
@@ -1353,12 +1353,14 @@ const runMugLogic = async (force) => {
             <div class="jw-card" style="padding:6px 8px; gap:0;">
                 <div style="font-size:10px; color:#888; margin-bottom:2px;">Last mugs</div>${recent || '<div class="loading-text">None yet.</div>'}
             </div>
+            <div id="mug-who" class="jw-card" style="padding:6px 8px; gap:2px;"></div>
             <div style="font-size:9px; color:#555; line-height:1.4;">
                 From your own attack log (money mugged) and travel log (🏙 in Torn / ✈ abroad = where your last trip took you). Synced every 5 min.
                 Lifetime ${ok ? 'matches' : 'differs from'} Torn's money-mugged stat${m.torn_stat != null ? ` (${formatMoney(m.torn_stat)})` : ''}. Biggest mug: ${formatMoney(m.life.best)}. Gross money taken, before your costs.
             </div>
         </div>`;
         el.querySelectorAll('[data-seg="mugunit"] [data-v]').forEach(x => x.addEventListener('click', () => { localStorage.setItem('uks_mug_unit', x.dataset.v); runMugLogic(); }));
+        whoRender();
         const pick = el.querySelector('#mug-pick');
         el.querySelectorAll('.mug-hit').forEach(x => x.addEventListener('click', () => {
             const p = ch.pts[+x.dataset.i];
@@ -1368,6 +1370,141 @@ const runMugLogic = async (force) => {
     } catch (e) {
         el.innerHTML = `<div class="loading-text" style="color:#f77;">Failed to load mugs (${e}).</div>`;
     }
+};
+// ─── WHO MUGGED ME (stealthed mugs) ─────────────────────────────────────────
+// Torn hides a stealthed attacker's name but your attack log still shows the fair fight. FF = 1 + 8/3 × (your BSS ÷ theirs),
+// so it gives the attacker's battle stat score. Suspects = players Japan Watch saw in that country at that minute (or, for a
+// mug in Torn, who landed home ≤ 45 min before / took off ≤ 20 min after), ranked by how well FFScouter's estimate fits.
+const WHO = { att: null, err: '', sel: null, cc: null, sus: null, susErr: '', busy: false, my: null };
+const WHO_CC = { jap: '🇯🇵 Japan', uni: '🇬🇧 UK', sou: '🇿🇦 S. Africa', torn: '🏙 Torn' };
+const whoKey = () => (localStorage.getItem('uks_api') || localStorage.getItem('tfsa_api') || '').trim();
+const whoLoadAttacks = async () => {
+    const key = whoKey();
+    if (!key) { WHO.err = 'Add your API key first (⚙).'; return; }
+    try {
+        const j = await fetchWrapper(`https://api.torn.com/v2/user/attacks?filters=incoming&limit=100&sort=desc&key=${key}&comment=xsniper`);
+        if (j && j.error) { WHO.err = `Torn: ${j.error.error || j.error.code}`; return; }
+        WHO.att = ((j && j.attacks) || []).filter(a => a.is_stealthed && a.result === 'Mugged').slice(0, 12).map(a => ({
+            id: a.id, code: a.code, t: a.started * 1000, ff: +((a.modifiers || {}).fair_fight) || 0,
+            abroad: +((a.modifiers || {}).overseas) > 1,
+            plunder: ((a.finishing_hit_effects || []).find(e => e.name === 'plunder') || {}).value || 0 }));
+        WHO.err = '';
+    } catch (e) { WHO.err = `Couldn't read your attack log (${e}).`; }
+};
+// Your battle stat score (√str + √def + √spd + √dex) from Torn; FFScouter's own numbers recalibrate it when they can
+const whoMyBss = async () => {
+    if (WHO.my) return WHO.my;
+    try {
+        const j = await fetchWrapper(`https://api.torn.com/v2/user/battlestats?key=${whoKey()}&comment=xsniper`);
+        const b = (j && j.battlestats) || {};
+        const v = ['strength', 'defense', 'speed', 'dexterity'].map(k => +((b[k] || {}).value) || 0);
+        if (v.every(x => x > 0)) WHO.my = v.reduce((s, x) => s + Math.sqrt(x), 0);
+    } catch (e) {}
+    return WHO.my;
+};
+// FFScouter stats incl. bss_public (the battle stat score estimate); entries cached by other scripts lack it → re-read
+const whoFF = async (ids) => {
+    const want = ids.filter(id => { const f = FFC.m.get(+id); return !f || !('bss' in f); });
+    if (!ffKey()) return 'no FFScouter key';
+    for (let i = 0; i < want.length; i += 100) {
+        let j;
+        try { j = await fetchWrapper(`https://ffscouter.com/api/v1/get-stats?key=${encodeURIComponent(ffKey())}&targets=${want.slice(i, i + 100).join(',')}`); }
+        catch (e) { return String(e); }
+        if (!Array.isArray(j)) return String((j && (j.error || j.message)) || 'bad reply');
+        for (const x of j) FFC.m.set(+x.player_id, { ff: x.fair_fight == null ? null : +x.fair_fight, bsh: x.bs_estimate_human || '',
+            bss: x.bss_public == null ? null : +x.bss_public, at: Date.now() });
+        for (const id of want.slice(i, i + 100)) if (!FFC.m.has(+id)) FFC.m.set(+id, { ff: null, bsh: '', bss: null, at: Date.now() });
+    }
+    const out = {}; for (const [k, v] of FFC.m) if (Date.now() - v.at < FFC.TTL) out[k] = v;
+    try { localStorage.setItem('uks_ff', JSON.stringify(out)); } catch (e) {}
+    return '';
+};
+// How far a player's BSS is from what the mug's FF says (0 = perfect; log scale, 0.2 ≈ 20% off)
+const whoNeed = (ff, my) => ff >= 2.995 ? { hi: 8 / 3 * my / 2 } : ff <= 1.005 ? { lo: 8 / 3 * my / 0.005 } : { v: 8 / 3 * my / (ff - 1) };
+const whoErr = (bss, need) => !bss ? null : need.v ? Math.abs(Math.log(bss / need.v))
+    : need.hi ? Math.max(0, Math.log(bss / need.hi)) : Math.max(0, Math.log(need.lo / bss));
+const whoPick = async (idx, cc) => {
+    const m = WHO.att && WHO.att[idx]; if (!m) return;
+    WHO.sel = idx; WHO.cc = cc || null; WHO.sus = null; WHO.susErr = ''; WHO.busy = true; whoRender();
+    try {
+        const me = await getMe();
+        const q = `p_at=${encodeURIComponent(new Date(m.t).toISOString())}${cc ? `&p_cc=${cc}` : ''}${me.id ? `&p_me=${me.id}` : ''}`;
+        const r = await fetchWrapper(`${DB_URL}/rest/v1/rpc/jw_mug_suspects?${q}`, DB_HEADERS);
+        // your FF says abroad/Torn even when your own travel isn't tracked well
+        let use = (r && r.cc) || null;
+        if (!cc && (!use || (use === 'torn') === m.abroad)) use = m.abroad ? (JW[jwCC()] ? jwCC() : 'jap') : 'torn';
+        const res = use === (r && r.cc) ? r : await fetchWrapper(`${DB_URL}/rest/v1/rpc/jw_mug_suspects?p_at=${encodeURIComponent(new Date(m.t).toISOString())}&p_cc=${use}${me.id ? `&p_me=${me.id}` : ''}`, DB_HEADERS);
+        WHO.cc = use;
+        const excl = new Set([me.fac, ...getExcl().map(x => +x.id || +x)].filter(Boolean));
+        // closest in time first, exact before rough; at most 300 go to FFScouter (3 requests)
+        // minutes between the mug and their nearest landing/takeoff (a rough time counts 20 min further away)
+        const dt = (s) => Math.min(s.t1 ? Math.abs(new Date(s.t1) - m.t) / 60000 + (s.t1x ? 0 : 20) : 999,
+                                   s.t2 ? Math.abs(new Date(s.t2) - m.t) / 60000 + (s.t2x ? 0 : 20) : 999);
+        const rows = ((res && res.rows) || []).filter(s => !excl.has(+s.fid))
+            .sort((a, b) => ((a.kind === 'maybe') - (b.kind === 'maybe')) || (dt(a) - dt(b))).slice(0, 300);
+        const [my, ffErr] = await Promise.all([whoMyBss(), whoFF(rows.map(s => s.id))]);
+        // FFScouter's FF for YOU hitting them = 1 + 8/3 × (their bss ÷ yours) → your bss on FFScouter's scale
+        const cal = rows.map(s => FFC.m.get(+s.id)).filter(f => f && f.bss && f.ff > 1.05 && f.ff < 2.95)
+            .map(f => 8 / 3 * f.bss / (f.ff - 1)).sort((a, b) => a - b);
+        const myB = cal.length >= 3 ? cal[Math.floor(cal.length / 2)] : my;
+        const need = myB ? whoNeed(m.ff, myB) : null;
+        WHO.sus = { total: ((res && res.rows) || []).length, myB, cal: cal.length >= 3, need, ffErr,
+            // score: stat fit (15% off = 1) + time (30 min from their landing/takeoff = 1) + 1 if only maybe there; lowest first
+            rows: rows.map(s => { const f = FFC.m.get(+s.id) || {}; const err = need ? whoErr(f.bss, need) : null;
+                    return { ...s, bss: f.bss || null, bsh: f.bsh || '', err,
+                        score: (err == null ? 2 : Math.min(err, 1) / 0.15) + Math.min(dt(s), 180) / 30 + (s.kind === 'maybe' ? 1 : 0) }; })
+                .sort((a, b) => a.score - b.score) };
+    } catch (e) { WHO.susErr = String(e); }
+    WHO.busy = false; whoRender();
+};
+const whoRender = () => {
+    const box = document.getElementById('mug-who'); if (!box) return;
+    const hm = (t) => formatHHMM(new Date(t).getTime());
+    const day = (t) => new Date(t).toLocaleDateString('en', { month: 'short', day: 'numeric' });
+    let h = `<div style="display:flex; justify-content:space-between; align-items:center;">
+        <span style="font-size:10px; color:#888;">🕶 Who mugged me (stealthed)</span>
+        <span id="who-load" style="font-size:11px; color:#88ccff; cursor:pointer;">${WHO.att ? '↻' : 'Check my log'}</span></div>`;
+    if (WHO.err) h += `<div style="font-size:11px; color:#f77;">${escH(WHO.err)}</div>`;
+    if (WHO.att && !WHO.att.length) h += `<div class="loading-text">No stealthed mugs in your last 100 incoming attacks.</div>`;
+    (WHO.att || []).forEach((m, i) => {
+        const r = m.ff > 1.005 && m.ff < 2.995 ? `≈ ${(8 / 3 / (m.ff - 1)).toFixed(1)}× your stats` : m.ff >= 2.995 ? 'weaker than you (FF capped)' : 'far stronger than you';
+        h += `<div class="who-m" data-i="${i}" style="display:flex; gap:6px; align-items:center; font-size:11px; padding:3px 0; border-bottom:1px solid #222; cursor:pointer; ${WHO.sel === i ? 'background:#1a2230;' : ''}">
+            <span style="color:#666; width:74px; flex:none;">${day(m.t)} ${hm(m.t)}</span><span style="flex:none;">${m.abroad ? '✈' : '🏙'}</span>
+            <b style="color:#ffcc33; flex:none;">FF ${m.ff.toFixed(2)}</b><span style="color:#aaa; flex:1;">${r}${m.plunder ? ` · <b style="color:#f9a;">Plunder ${m.plunder}%</b>` : ''}</span>
+            <span style="color:#88ccff;">🔍</span></div>`;
+    });
+    const m = WHO.att && WHO.sel != null ? WHO.att[WHO.sel] : null;
+    if (m) {
+        h += `<div class="rk-seg" data-seg="whocc" style="margin-top:6px;">${Object.entries(WHO_CC).map(([v, l]) => `<span data-v="${v}" class="${v === WHO.cc ? 'on' : ''}">${l}</span>`).join('')}</div>`;
+        if (WHO.busy) h += `<div class="loading-text">Finding who was there…</div>`;
+        else if (WHO.susErr) h += `<div style="font-size:11px; color:#f77;">Failed (${escH(WHO.susErr)}).</div>`;
+        else if (WHO.sus) {
+            const S = WHO.sus, n = S.need;
+            const needTxt = !n ? 'your battle stats unknown, so no ranking' : n.v ? `attacker BSS ≈ ${Math.round(n.v).toLocaleString()}`
+                : n.hi ? `attacker BSS ≤ ${Math.round(n.hi).toLocaleString()}` : `attacker BSS ≥ ${Math.round(n.lo).toLocaleString()}`;
+            h += `<div style="font-size:10px; color:#888; margin:4px 0;">${S.total} tracked players ${WHO.cc === 'torn' ? 'landed home ≤ 45 min before or took off ≤ 20 min after' : 'were there'}
+                · you ${S.myB ? Math.round(S.myB).toLocaleString() : '?'}${S.cal ? ' (FFScouter scale)' : ''} → ${needTxt}${S.ffErr ? ` · <span style="color:#f77;">FFScouter: ${escH(S.ffErr)}</span>` : ''}</div>`;
+            S.rows.slice(0, 15).forEach(s => {
+                const fit = s.err == null ? '<span style="color:#666;">no estimate</span>'
+                    : `<b style="color:${s.err <= 0.15 ? '#5f5' : s.err <= 0.35 ? '#fa5' : '#777'};">${s.err <= 0.15 ? 'fits' : s.err <= 0.35 ? 'close' : 'off'}</b> <span style="color:#888;">${s.bsh ? escH(s.bsh) : ''}${S.myB && s.bss ? ` · ${(s.bss / S.myB).toFixed(1)}×` : ''}</span>`;
+                const mins = (t) => { const d = Math.round((new Date(t) - m.t) / 60000); return d >= 0 ? `${d} min after` : `${-d} min before`; };
+                const when = s.kind === 'there' ? `landed ${hm(s.t1)}${s.t1x ? '' : '~'}${s.t2 ? ` · left ${hm(s.t2)}${s.t2x ? '' : '~'} (${mins(s.t2)})` : ''}`
+                    : s.kind === 'maybe' ? `maybe there (seen ${hm(s.t1)})`
+                    : s.kind === 'landed' ? `landed home ${hm(s.t1)}${s.t1x ? '' : '~'} (${mins(s.t1)})${s.t2 ? ` · took off ${hm(s.t2)} (${mins(s.t2)})` : ''}`
+                    : `took off ${hm(s.t2)}${s.t2x ? '' : '~'} (${mins(s.t2)})`;
+                h += `<div style="font-size:11px; padding:3px 0; border-bottom:1px solid #222;">
+                    <div style="display:flex; gap:6px; align-items:baseline;"><a href="https://www.torn.com/profiles.php?XID=${s.id}" target="_blank" style="color:#88ccff; text-decoration:none; font-weight:bold;">${escH(s.name || '#' + s.id)}</a>
+                    <span style="color:#666;">L${s.lvl || '?'}${s.fac ? ` · ${escH(s.fac)}` : ''}${s.b >= 3 ? ' · ★★★' : ''}</span><span style="margin-left:auto;">${fit}</span></div>
+                    <div style="color:#777; font-size:10px;">${when}</div></div>`;
+            });
+            if (!S.rows.length) h += `<div class="loading-text">Nobody tracked fits that window.</div>`;
+            h += `<div style="font-size:9px; color:#555; line-height:1.4; margin-top:4px;">Only players Japan Watch tracks (~ = rough time). "Fits" = FFScouter estimate within ~15% of what the FF says; estimates can be stale or wrong, so treat it as a lead, not proof. A Plunder % is the attacker's weapon bonus.</div>`;
+        }
+    } else if (WHO.att && WHO.att.length) h += `<div style="font-size:9px; color:#555; margin-top:4px;">Tap a mug to list who could have done it.</div>`;
+    box.innerHTML = h;
+    box.querySelector('#who-load').addEventListener('click', async () => { WHO.att = null; WHO.sel = null; WHO.sus = null; box.querySelector('#who-load').textContent = '…'; await whoLoadAttacks(); whoRender(); });
+    box.querySelectorAll('.who-m').forEach(x => x.addEventListener('click', () => whoPick(+x.dataset.i)));
+    box.querySelectorAll('[data-seg="whocc"] [data-v]').forEach(x => x.addEventListener('click', () => whoPick(WHO.sel, x.dataset.v)));
 };
 const STALK_TTL_MS = 60000;
 const planeLbl = (p) => p.plane === 'light_aircraft' ? '🛩 airstrip' : p.plane === 'private_jet' ? '🛫 private jet'
