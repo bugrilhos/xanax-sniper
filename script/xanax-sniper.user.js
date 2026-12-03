@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Xanax Sniper (Standalone PDA + Graph + Zero-to-Drop + Ghost Cycle + Dynamic Ledger + Radar)
 // @namespace    http://tampermonkey.net/
-// @version      2.61.0
+// @version      2.62.0
 // @description  Xanax (UK/Japan/Canada/South Africa) + Shark Fin (Hawaii) + Meteorite Fragment (Argentina). Pure Zero-to-Drop logic with accurate Ghost-Drop detection (only after drop time passes) + Next-Cycle preview when takeoff is missed. v2.20.4: blip filter, restock-tail detection, median ghost roll + uncertainty window. v2.21.0: your own purchases count as witnessed drops. v2.22.0: WATCH tab (Japan Watch departure bursts). v2.23.0: incremental history cache (cuts Supabase egress ~99%). v2.24.0: Japan Watch departure bursts confirm restocks Prometheus missed. v2.25.0: review pass (late drops no longer shown as ghosts, full-length graph, fewer downloads). v2.26.0: RANK tab (factions and players who buy at the drop). v2.27.0: FFScouter + faction exclusions on RANK. v2.27.1: graphs and tabs load their data in parallel. v2.28.0: RANK splits drop buys into waited self-hospitalised vs out in the open. v2.29.0: quick button (load Ipecac/A+, med out, buy, fly home: one action per tap). v2.29.1: med out / fly home find Torn's buttons in phone pop-ups too.
 // @author       Michel Takahashi
 // @match        https://www.torn.com/travelagency.php*
@@ -1423,6 +1423,51 @@ const whoFF = async (ids) => {
 const whoNeed = (ff, my) => ff >= 2.995 ? { hi: 8 / 3 * my / 2 } : ff <= 1.005 ? { lo: 8 / 3 * my / 0.005 } : { v: 8 / 3 * my / (ff - 1) };
 const whoErr = (bss, need) => !bss ? null : need.v ? Math.abs(Math.log(bss / need.v))
     : need.hi ? Math.max(0, Math.log(bss / need.hi)) : Math.max(0, Math.log(need.lo / bss));
+// Did they mug anyone after your mug? Torn's money-mugged total is public: live (cat=attacking) vs its last snapshot at or
+// before the mug (stat=moneymugged&timestamp, day-level). Same number = no mug since → cleared. Your own key, 2 calls each.
+const PSC = { live: new Map(), snap: new Map() };
+const whoPs = async (id, tSec) => {
+    const key = whoKey();
+    let live = PSC.live.get(id);
+    if (!live || Date.now() - live.at > 5 * 60000) {
+        const j = await fetchWrapper(`https://api.torn.com/v2/user/${id}/personalstats?cat=attacking&key=${key}&comment=xsniper`);
+        if (j && j.error) throw new Error(j.error.error || j.error.code);
+        const v = (((j || {}).personalstats || {}).attacking || {}).networth || {};
+        if (v.money_mugged == null) throw new Error('no money_mugged');
+        live = { v: +v.money_mugged, at: Date.now() }; PSC.live.set(id, live);
+    }
+    const sk = `${id}|${tSec}`;
+    let snap = PSC.snap.get(sk);
+    if (!snap) {
+        const j = await fetchWrapper(`https://api.torn.com/v2/user/${id}/personalstats?stat=moneymugged&timestamp=${tSec}&key=${key}&comment=xsniper`);
+        if (j && j.error) throw new Error(j.error.error || j.error.code);
+        const x = (((j || {}).personalstats) || []).find(e => e.name === 'moneymugged');
+        if (!x) throw new Error('no snapshot');
+        snap = { v: +x.value, ts: +x.timestamp * 1000 }; PSC.snap.set(sk, snap);
+    }
+    return { live: live.v, snap: snap.v, snapTs: snap.ts };
+};
+const WHO_CHECK = 30;   // players checked per mug (2 Torn calls each)
+const whoMugCheck = async (m, rows) => {
+    // idle through the mug (Japan Watch saw their last action before it, checked after it): free, no API call
+    for (const s of rows) if (s.la && s.seen && new Date(s.seen) > m.t + 60000 && new Date(s.la) < m.t - 60000) s.mm = { st: 'idle' };
+    const out = (s) => s.mm && (s.mm.st === 'clear' || s.mm.st === 'idle'), tSec = Math.floor(m.t / 1000);
+    const resort = () => { for (const s of rows) if (out(s) && !s.out) { s.out = true; s.score += 100; } rows.sort((a, b) => a.score - b.score); };
+    resort();
+    let n = 0;
+    // in rounds until the 15 shown are all checked (cleared ones drop below), at most WHO_CHECK players
+    while (n < WHO_CHECK) {
+        const todo = rows.filter(s => !out(s)).slice(0, 15).filter(s => !s.mm).slice(0, WHO_CHECK - n);
+        if (!todo.length) break;
+        let i = 0;
+        const worker = async () => { while (i < todo.length) { const s = todo[i++];
+            try { const r = await whoPs(+s.id, tSec); s.mm = r.live === r.snap ? { st: 'clear', ts: r.snapTs } : { st: 'since', d: r.live - r.snap, ts: r.snapTs }; }
+            catch (e) { s.mm = { st: 'err', e: String(e && e.message || e) }; } } };
+        await Promise.all([worker(), worker(), worker(), worker()]);
+        n += todo.length; resort();
+    }
+    return n;
+};
 const whoPick = async (idx, cc) => {
     const m = WHO.att && WHO.att[idx]; if (!m) return;
     WHO.sel = idx; WHO.cc = cc || null; WHO.sus = null; WHO.susErr = ''; WHO.busy = true; whoRender();
@@ -1454,6 +1499,11 @@ const whoPick = async (idx, cc) => {
                     return { ...s, bss: f.bss || null, bsh: f.bsh || '', err,
                         score: (err == null ? 2 : Math.min(err, 1) / 0.15) + Math.min(dt(s), 180) / 30 + (s.kind === 'maybe' ? 1 : 0) }; })
                 .sort((a, b) => a.score - b.score) };
+        // show the stat ranking now, then clear the ones who haven't mugged since
+        const S = WHO.sus; WHO.busy = false; S.checking = true; whoRender();
+        if (whoKey()) S.checked = await whoMugCheck(m, S.rows);
+        S.checking = false;
+        if (WHO.sus !== S) return;   // another mug was tapped meanwhile
     } catch (e) { WHO.susErr = String(e); }
     WHO.busy = false; whoRender();
 };
@@ -1484,6 +1534,9 @@ const whoRender = () => {
                 : n.hi ? `attacker BSS ≤ ${Math.round(n.hi).toLocaleString()}` : `attacker BSS ≥ ${Math.round(n.lo).toLocaleString()}`;
             h += `<div style="font-size:10px; color:#888; margin:4px 0;">${S.total} tracked players ${WHO.cc === 'torn' ? 'landed home ≤ 45 min before or took off ≤ 20 min after' : 'were there'}
                 · you ${S.myB ? Math.round(S.myB).toLocaleString() : '?'}${S.cal ? ' (FFScouter scale)' : ''} → ${needTxt}${S.ffErr ? ` · <span style="color:#f77;">FFScouter: ${escH(S.ffErr)}</span>` : ''}</div>`;
+            const nClr = S.rows.filter(s => s.mm && (s.mm.st === 'clear' || s.mm.st === 'idle')).length;
+            h += S.checking ? `<div class="loading-text">Checking who has mugged anyone since…</div>`
+                : S.checked != null ? `<div style="font-size:10px; color:#888; margin-bottom:2px;">Checked ${S.checked} players${S.rows.some(s => s.mm && s.mm.st === 'idle') ? ' + idle ones' : ''}: <b style="color:#5f5;">${nClr} cleared</b> (no mug since, or idle through it)</div>` : '';
             S.rows.slice(0, 15).forEach(s => {
                 const fit = s.err == null ? '<span style="color:#666;">no estimate</span>'
                     : `<b style="color:${s.err <= 0.15 ? '#5f5' : s.err <= 0.35 ? '#fa5' : '#777'};">${s.err <= 0.15 ? 'fits' : s.err <= 0.35 ? 'close' : 'off'}</b> <span style="color:#888;">${s.bsh ? escH(s.bsh) : ''}${S.myB && s.bss ? ` · ${(s.bss / S.myB).toFixed(1)}×` : ''}</span>`;
@@ -1492,13 +1545,19 @@ const whoRender = () => {
                     : s.kind === 'maybe' ? `maybe there (seen ${hm(s.t1)})`
                     : s.kind === 'landed' ? `landed home ${hm(s.t1)}${s.t1x ? '' : '~'} (${mins(s.t1)})${s.t2 ? ` · took off ${hm(s.t2)} (${mins(s.t2)})` : ''}`
                     : `took off ${hm(s.t2)}${s.t2x ? '' : '~'} (${mins(s.t2)})`;
-                h += `<div style="font-size:11px; padding:3px 0; border-bottom:1px solid #222;">
+                const dd = (t) => new Date(t).toLocaleDateString('en', { month: 'short', day: 'numeric' });
+                const mmTag = !s.mm ? '' : s.mm.st === 'clear' ? `<span style="color:#f77;">✗ no mugs since ${dd(s.mm.ts)}</span>`
+                    : s.mm.st === 'idle' ? `<span style="color:#f77;">💤 idle since ${hm(s.la)}, before the mug</span>`
+                    : s.mm.st === 'since' ? `<span style="color:#5f5;">💰 mugged ${formatMoney(s.mm.d)} since ${dd(s.mm.ts)}</span>`
+                    : `<span style="color:#666;">mug check failed</span>`;
+                const out = s.mm && (s.mm.st === 'clear' || s.mm.st === 'idle');
+                h += `<div style="font-size:11px; padding:3px 0; border-bottom:1px solid #222;${out ? ' opacity:0.45;' : ''}">
                     <div style="display:flex; gap:6px; align-items:baseline;"><a href="https://www.torn.com/profiles.php?XID=${s.id}" target="_blank" style="color:#88ccff; text-decoration:none; font-weight:bold;">${escH(s.name || '#' + s.id)}</a>
                     <span style="color:#666;">L${s.lvl || '?'}${s.fac ? ` · ${escH(s.fac)}` : ''}${s.b >= 3 ? ' · ★★★' : ''}</span><span style="margin-left:auto;">${fit}</span></div>
-                    <div style="color:#777; font-size:10px;">${when}</div></div>`;
+                    <div style="color:#777; font-size:10px;">${when}${mmTag ? ` · ${mmTag}` : ''}</div></div>`;
             });
             if (!S.rows.length) h += `<div class="loading-text">Nobody tracked fits that window.</div>`;
-            h += `<div style="font-size:9px; color:#555; line-height:1.4; margin-top:4px;">Only players Japan Watch tracks (~ = rough time). "Fits" = FFScouter estimate within ~15% of what the FF says; estimates can be stale or wrong, so treat it as a lead, not proof. A Plunder % is the attacker's weapon bonus.</div>`;
+            h += `<div style="font-size:9px; color:#555; line-height:1.4; margin-top:4px;">Only players Japan Watch tracks (~ = rough time). "Fits" = FFScouter estimate within ~15% of what the FF says; estimates can be stale or wrong, so treat it as a lead, not proof. A Plunder % is the attacker's weapon bonus. ✗ = their public money-mugged total hasn't moved since a snapshot taken before your mug (Torn keeps day-level snapshots), so it can't have been them; 💰 = they've mugged since (not proof). 💤 = Japan Watch saw them idle through it.</div>`;
         }
     } else if (WHO.att && WHO.att.length) h += `<div style="font-size:9px; color:#555; margin-top:4px;">Tap a mug to list who could have done it.</div>`;
     box.innerHTML = h;

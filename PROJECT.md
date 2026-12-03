@@ -37,7 +37,7 @@ Panel on Torn's travel page, tabs:
 | 📒 LEDGER | His purchases (from the purchase log via Supabase). |
 | 🛰 WATCH | Japan Watch panel: departures/arrivals per minute, bursts (`jw_panel`, `jw_bursts`). Follows the dropdown country (jap/uni/sou). |
 | 🕵 STALKER | Mug targets for the selected country (`jw_landing`): **landing soon** (takeoff seen + learned flight time) and **landed, still there (last 90 min)**. Per row: last action, star rating, mugged-since-landing, hospital state, faction (🚫 to exclude), job tags (🧥 clothing 7★+ = mug protection, 👙/💼 lingerie), 🏪 bazaar open, FFScouter badge, ⚔ attack link (`page.php?sid=attack&user2ID=`), ⭐ always-track list. Filters: only ones I mugged, only my list, only ★★★ and up, FF ≤ x, hide 🧥, hide mugged. |
-| 💸 MUGS | Money mugged (today / 7d / 30d / lifetime, Torn vs abroad), Daily/Weekly/Monthly/Lifetime chart, last 15 mugs with names (`me_mug_stats`, `me_mug_series`). | **🕶 Who mugged me** card: stealthed mugs from your incoming attack log (FF, Plunder %), tap → suspects from `jw_mug_suspects` ranked by FFScouter stat fit + time (see DECISIONS 2026-12-02).
+| 💸 MUGS | Money mugged (today / 7d / 30d / lifetime, Torn vs abroad), Daily/Weekly/Monthly/Lifetime chart, last 15 mugs with names (`me_mug_stats`, `me_mug_series`). | **🕶 Who mugged me** card: stealthed mugs from your incoming attack log (FF, Plunder %), tap → suspects from `jw_mug_suspects` ranked by FFScouter stat fit + time, then cleared by their public money-mugged total (✗ unchanged since before the mug) or idle through it (💤) (see DECISIONS 2026-12-02).
 
 **Quick button** (floating, travel page only; one tap = one game action):
 - In Torn: 🧪 add Ipecac → 🩸 add A+ bag → 💊 add Morphine (none? a 2nd A+ bag) → ✓ ready.

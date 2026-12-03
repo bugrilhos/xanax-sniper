@@ -8,6 +8,7 @@ AS $function$
 -- (kind 'there'; 'maybe' = landed inside the check gap that spans p_at, or went 'other' there without flying home).
 -- In Torn (p_cc = 'torn'): tracked players who landed home <= 45 min before and were still home ('landed'),
 -- or took off from Torn <= 20 min after ('took_off').
+-- la/seen = their latest known last action and when we last checked them (la < mug while seen > mug = idle through it).
 -- p_cc NULL = guess the country from p_me's own travel (cc NULL if unknown).
 DECLARE v_cc text := p_cc; v_guess text; v_rows jsonb;
 BEGIN
@@ -53,7 +54,8 @@ BEGIN
             WHERE na.to_loc = 'here' AND na.prev_seen < p_at AND (lb.player_id IS NULL OR lb.to_loc NOT IN ('here', 'other')))
         SELECT COALESCE(jsonb_agg(jsonb_build_object(
                    'id', c.pid, 'name', p.name, 'lvl', p.level, 'fid', p.faction_id, 'fac', f.name, 'kind', c.kind,
-                   't1', c.t1, 't1x', c.t1x, 't2', c.t2, 't2x', c.t2x, 'b', (p.stay_prof -> v_cc ->> 'b')::int)
+                   't1', c.t1, 't1x', c.t1x, 't2', c.t2, 't2x', c.t2x, 'b', (p.stay_prof -> v_cc ->> 'b')::int,
+                   'la', p.la_ts, 'seen', p.last_seen)
                ORDER BY c.kind DESC, c.t1 DESC), '[]'::jsonb)
           INTO v_rows
         FROM c JOIN jw_players p ON p.player_id = c.pid LEFT JOIN jw_factions f ON f.faction_id = p.faction_id;
@@ -78,7 +80,8 @@ BEGIN
             WHERE ld.player_id IS NULL)
         SELECT COALESCE(jsonb_agg(jsonb_build_object(
                    'id', c.pid, 'name', p.name, 'lvl', p.level, 'fid', p.faction_id, 'fac', f.name, 'kind', c.kind,
-                   't1', c.t1, 't1x', c.t1x, 't2', c.t2, 't2x', c.t2x, 'b', NULL)
+                   't1', c.t1, 't1x', c.t1x, 't2', c.t2, 't2x', c.t2x, 'b', NULL,
+                   'la', p.la_ts, 'seen', p.last_seen)
                ORDER BY c.kind, c.t2 NULLS LAST, c.t1 DESC), '[]'::jsonb)
           INTO v_rows
         FROM c JOIN jw_players p ON p.player_id = c.pid LEFT JOIN jw_factions f ON f.faction_id = p.faction_id;
