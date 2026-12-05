@@ -1,5 +1,5 @@
 const fs=require('fs'); const {JSDOM}=require('jsdom');
-const src=fs.readFileSync('/home/claude/xanax-sniper/script/xanax-sniper.user.js','utf8');
+const src=fs.readFileSync(process.argv[2]||'/home/claude/xanax-sniper/script/xanax-sniper.user.js','utf8');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const NAMES={66:'Morphine',614:'Diamond Bladed Knife',732:'Blood Bag : A+',735:'Blood Bag : O-',731:'Empty Blood Bag',1363:'Ipecac Syrup',206:'Xanax'};
 async function run(name, st, steps, idleMs=0){

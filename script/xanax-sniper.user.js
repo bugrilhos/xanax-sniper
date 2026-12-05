@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Xanax Sniper (Standalone PDA + Graph + Zero-to-Drop + Ghost Cycle + Dynamic Ledger + Radar)
 // @namespace    http://tampermonkey.net/
-// @version      2.62.1
+// @version      2.62.2
 // @description  Xanax (UK/Japan/Canada/South Africa) + Shark Fin (Hawaii) + Meteorite Fragment (Argentina). Pure Zero-to-Drop logic with accurate Ghost-Drop detection (only after drop time passes) + Next-Cycle preview when takeoff is missed. v2.20.4: blip filter, restock-tail detection, median ghost roll + uncertainty window. v2.21.0: your own purchases count as witnessed drops. v2.22.0: WATCH tab (Japan Watch departure bursts). v2.23.0: incremental history cache (cuts Supabase egress ~99%). v2.24.0: Japan Watch departure bursts confirm restocks Prometheus missed. v2.25.0: review pass (late drops no longer shown as ghosts, full-length graph, fewer downloads). v2.26.0: RANK tab (factions and players who buy at the drop). v2.27.0: FFScouter + faction exclusions on RANK. v2.27.1: graphs and tabs load their data in parallel. v2.28.0: RANK splits drop buys into waited self-hospitalised vs out in the open. v2.29.0: quick button (load Ipecac/A+, med out, buy, fly home: one action per tap). v2.29.1: med out / fly home find Torn's buttons in phone pop-ups too.
 // @author       Michel Takahashi
 // @match        https://www.torn.com/travelagency.php*
@@ -2779,6 +2779,9 @@ const qbStep = async () => {
     if (where === 'abroad') {
         await qbLoadHeld();   // API (your purchase log), not a page request
         if (qbHosp()) {
+            // shelf empty at the last check: say what a tap really does now (trash junk, or just re-check)
+            const held = Math.max(qbBought(), qbXanSlots());
+            if (QB.shopAt && QB.shop && QB.shop.stock <= 0 && held < qbCap()) return qbPlan();
             return qbHasMed() ? { k: 'med', label: '💉 Med out', sub: 'Morphine, else A+ bag · only if Xanax is in stock' }
                 : { k: 'idle', label: '🏥 In hospital', sub: 'no A+ bag or Morphine in travel inventory' };
         }
@@ -2866,6 +2869,7 @@ const qbPlan = () => {
         // (all meds stay while you're in hospital; Ipecac is done once you're in)
         const pre = qbHosp() && QB.slots.find(x => qbCanTrash(x) && !qbIsMed(x));
         if (pre) return { k: 'trash', pre: true, slot: pre, label: `🗑 Trash ${pre.name || 'item'}`, sub: 'before the drop, while you wait in hospital' };
+        if (qbHosp()) return { k: 'go', label: '⏳ Waiting for the drop', sub: `0 at ${new Date(QB.shopAt).toLocaleTimeString()} · tap: re-check, med out if it's in` };
         return { k: 'go', label: '🛒 Check stock', sub: `0 at ${new Date(QB.shopAt).toLocaleTimeString()} · need ${want}` };
     }
     const fit = Math.min(want, shop.stock);
