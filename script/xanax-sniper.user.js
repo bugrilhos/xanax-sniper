@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Xanax Sniper (Standalone PDA + Graph + Zero-to-Drop + Ghost Cycle + Dynamic Ledger + Radar)
 // @namespace    http://tampermonkey.net/
-// @version      2.62.0
+// @version      2.62.1
 // @description  Xanax (UK/Japan/Canada/South Africa) + Shark Fin (Hawaii) + Meteorite Fragment (Argentina). Pure Zero-to-Drop logic with accurate Ghost-Drop detection (only after drop time passes) + Next-Cycle preview when takeoff is missed. v2.20.4: blip filter, restock-tail detection, median ghost roll + uncertainty window. v2.21.0: your own purchases count as witnessed drops. v2.22.0: WATCH tab (Japan Watch departure bursts). v2.23.0: incremental history cache (cuts Supabase egress ~99%). v2.24.0: Japan Watch departure bursts confirm restocks Prometheus missed. v2.25.0: review pass (late drops no longer shown as ghosts, full-length graph, fewer downloads). v2.26.0: RANK tab (factions and players who buy at the drop). v2.27.0: FFScouter + faction exclusions on RANK. v2.27.1: graphs and tabs load their data in parallel. v2.28.0: RANK splits drop buys into waited self-hospitalised vs out in the open. v2.29.0: quick button (load Ipecac/A+, med out, buy, fly home: one action per tap). v2.29.1: med out / fly home find Torn's buttons in phone pop-ups too.
 // @author       Michel Takahashi
 // @match        https://www.torn.com/travelagency.php*
@@ -2919,14 +2919,17 @@ const qbMedOut = async (fresh) => {
         return qbSay(`Torn asked "${qbClean(q.message).slice(0, 90)}": not confirmed`);
     }
     const j = await post('useItem');
-    if (j.success && /out of the hospital/i.test(j.message || '')) QB.medAt = Date.now();
-    if (j.success) Object.assign(slot, { itemID: 0, name: '', trash: false, action: '' });
-    const life = (qbClean(j.message).match(/life has increased to ([\d,]+ \/ [\d,]+)/i) || [])[1];
-    const out = j.success && Date.now() - QB.medAt < 5000;
+    // Torn's reply to a use doesn't always carry success: its message is what says the item was used
+    const msg = qbClean(j.message), used = !!j.success || /\byou used\b|out of the hospital|life has increased/i.test(msg);
+    if (used && /out of the hospital/i.test(msg)) QB.medAt = Date.now();
+    if (used) Object.assign(slot, { itemID: 0, name: '', trash: false, action: '' });
+    // same tap: re-read the slots so the next label (trash / buy / fly) is about what you really hold now
+    try { await qbLoadInv(true); } catch (e) {}
+    const life = (msg.match(/life has increased to ([\d,]+ \/ [\d,]+)/i) || [])[1];
+    const out = used && Date.now() - QB.medAt < 5000;
     qbSay(out ? `Out of hospital (${medName})${life ? ' · life ' + life : ''}`
-        : j.success ? `${medName} used, still in hospital: tap again${QB.slots.some(s => QB.MEDS.includes(s.itemID)) ? ' to use the next one' : ''}`
-        : (qbClean(j.message) || `${medName} failed`));
-    QB.invAt = 0;
+        : used ? `${medName} used, still in hospital: tap again${QB.slots.some(s => QB.MEDS.includes(s.itemID)) ? ' to use the next one' : ''}`
+        : (msg || `${medName} failed`));
 };
 // Torn's slot → Trash → Yes sends one trashItem request (recorded with the Shop Probe in TornPDA)
 const qbTrash = async (slot, fresh) => {
@@ -2937,8 +2940,9 @@ const qbTrash = async (slot, fresh) => {
     if (!qbCanTrash(cur)) return qbSay(qbIsMed(cur) ? `Keeping ${cur.name}${qbHosp() ? ': you need it to get out of hospital' : ': you fly home with it'}` : `${cur.name || 'That item'} is never trashed`);
     const j = await qbTorn('trashItem', { method: 'POST', body: JSON.stringify({ slotID: cur.slotID }),
         headers: { 'x-requested-with': 'XMLHttpRequest', 'content-type': 'text/plain;charset=UTF-8' } });
-    qbSay(qbClean(j.message) || (j.success ? 'Trashed' : 'Trash failed'));
-    if (j.success) Object.assign(cur, { itemID: 0, name: '', trash: false, action: '' });
+    const tm = qbClean(j.message), done = !!j.success || /\btrashed\b/i.test(tm);
+    qbSay(tm || (done ? 'Trashed' : 'Trash failed'));
+    if (done) Object.assign(cur, { itemID: 0, name: '', trash: false, action: '' });
 };
 const qbHome = async (fresh, shelfEmpty) => {
     if (!fresh) await qbLoadInv(true);

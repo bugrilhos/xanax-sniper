@@ -2,6 +2,10 @@
 
 Why things are the way they are, including ideas that were tried or proposed and dropped. Newest first.
 
+## 2026-12-05
+
+- **Quick button labels follow Torn's message, not only `success` (2.62.1).** Real `useItem` replies can come without `success`; the button now treats "You used… / out of the hospital / life has increased" as used, and re-reads travel slots in the same tap after a med-out (one extra inventory read, still only on your tap). Trash trusts "trashed" the same way.
+
 ## 2026-12-02
 
 - **Clearing suspects by money mugged (2.62.0).** Tested live: `v2/user/{id}/personalstats?cat=attacking` gives anyone's live `networth.money_mugged` (and attacks won/stealth); `?stat=moneymugged&timestamp=T` gives the last snapshot at or before T with its own timestamp (day-level, stored when the value changes, can lag a day+). Live = snapshot ≤ mug → they mugged nobody after the mug → cleared (✗). Changed → 💰 (consistent, not proof). Also free: Japan Watch's latest last action < mug while checked after it → idle through it (💤). Checks in rounds until the 15 shown are all checked, max 30 players (60 calls, his own key, 4 at a time); cleared ones sink. First use: McGothicc's money mugged unchanged since Nov 20 and attacks won since Nov 28 → cleared for all three of his stealthed mugs. Rejected: exact-minute proof (snapshots are day-level).

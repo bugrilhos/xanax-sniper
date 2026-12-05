@@ -2,6 +2,7 @@
 
 Newest first. Copied from the install page; versions before 2.29 are summarized in the script @description.
 
+- **2.62.1**: Quick button: after a med-out the label matched stale slots (Torn's useItem reply can lack `success`, so the used Morphine stayed in the button's copy → "🗑 Trash Morphine" while the next tap correctly bought). Now: used = success flag or the message; slots re-read in the same tap; trash likewise trusts the message.
 - **2.62.0**: Who mugged me clears suspects: public money-mugged total unchanged since a snapshot before the mug (✗) or idle through it per Japan Watch (💤) → bottom; 💰 = mugged since. Up to 30 players, 2 Torn calls each, his own key.
 - **2.61.0**: 🕶 Who mugged me (MUGS tab): your stealthed mugs with FF and Plunder clue; tap one → players Japan Watch saw there at that minute (or landing home/taking off around a Torn mug), ranked by FFScouter stat fit + time to their landing/takeoff. Backend `jw_mug_suspects`.
 - **backend 2026-12-02**: Fixed HTTP 500s (panel calls timing out) and jw_tick deadlocks: `jw_stay_prof_refresh` now 4 s instead of 16–40 s and skips rows the tick has locked.
