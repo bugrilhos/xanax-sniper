@@ -2,6 +2,7 @@
 
 Newest first. Copied from the install page; versions before 2.29 are summarized in the script @description.
 
+- **2.62.3**: Quick button never trashes the Swiss Army Knife (his new weapon), even without an Equip action — name added to the gear check next to the DBK.
 - **2.62.2**: Quick button: in hospital with the shelf empty at the last check, the label is ⏳ Waiting for the drop (or 🗑 Trash <junk>) instead of 💉 Med out — matches what a tap does.
 - **2.62.1**: Quick button: after a med-out the label matched stale slots (Torn's useItem reply can lack `success`, so the used Morphine stayed in the button's copy → "🗑 Trash Morphine" while the next tap correctly bought). Now: used = success flag or the message; slots re-read in the same tap; trash likewise trusts the message.
 - **2.62.0**: Who mugged me clears suspects: public money-mugged total unchanged since a snapshot before the mug (✗) or idle through it per Japan Watch (💤) → bottom; 💰 = mugged since. Up to 30 players, 2 Torn calls each, his own key.

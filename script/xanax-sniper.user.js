@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Xanax Sniper (Standalone PDA + Graph + Zero-to-Drop + Ghost Cycle + Dynamic Ledger + Radar)
 // @namespace    http://tampermonkey.net/
-// @version      2.62.2
+// @version      2.62.3
 // @description  Xanax (UK/Japan/Canada/South Africa) + Shark Fin (Hawaii) + Meteorite Fragment (Argentina). Pure Zero-to-Drop logic with accurate Ghost-Drop detection (only after drop time passes) + Next-Cycle preview when takeoff is missed. v2.20.4: blip filter, restock-tail detection, median ghost roll + uncertainty window. v2.21.0: your own purchases count as witnessed drops. v2.22.0: WATCH tab (Japan Watch departure bursts). v2.23.0: incremental history cache (cuts Supabase egress ~99%). v2.24.0: Japan Watch departure bursts confirm restocks Prometheus missed. v2.25.0: review pass (late drops no longer shown as ghosts, full-length graph, fewer downloads). v2.26.0: RANK tab (factions and players who buy at the drop). v2.27.0: FFScouter + faction exclusions on RANK. v2.27.1: graphs and tabs load their data in parallel. v2.28.0: RANK splits drop buys into waited self-hospitalised vs out in the open. v2.29.0: quick button (load Ipecac/A+, med out, buy, fly home: one action per tap). v2.29.1: med out / fly home find Torn's buttons in phone pop-ups too.
 // @author       Michel Takahashi
 // @match        https://www.torn.com/travelagency.php*
@@ -2751,8 +2751,8 @@ const qbXanSlots = () => QB.slots.filter(s => s.itemID === QB.XANAX).length;
 // put you in, so they're junk. While you're in hospital the A+ bag and Morphine stay (that's how you get out).
 const qbIsAplus = (x) => !!(x && x.itemID === QB.ITEMS.bag.id);
 const qbIsMed = (x) => !!(x && (x.itemID === QB.ITEMS.bag.id || x.itemID === QB.ITEMS.morph.id));   // what gets you out
-// the DBK and any gear (Torn offers Equip / Unequip for it)
-const qbGear = (x) => !!(x && (/equip/i.test(x.action || '') || /Diamond Bladed Knife/i.test(x.name || '')));
+// your weapon (DBK / Swiss Army Knife) and any gear (Torn offers Equip / Unequip for it)
+const qbGear = (x) => !!(x && (/equip/i.test(x.action || '') || /Diamond Bladed Knife|Swiss Army Knife/i.test(x.name || '')));
 // the one A+ bag you fly home with
 const qbKeepMed = () => QB.slots.find(qbIsAplus) || null;
 // trashable by the button: Torn says trashable, not Xanax, not gear, not the kept A+ bag, and no med while in hospital

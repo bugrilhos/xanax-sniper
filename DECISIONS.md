@@ -2,6 +2,10 @@
 
 Why things are the way they are, including ideas that were tried or proposed and dropped. Newest first.
 
+## 2026-12-06
+
+- **Weapon is now a Swiss Army Knife (he swapped the DBK).** `qbGear` keeps anything with an Equip/Unequip action plus, by name, Diamond Bladed Knife and Swiss Army Knife. If he changes weapon again, add its name there. "DBK" in comments/docs = his weapon.
+
 ## 2026-12-05
 
 - **Quick button labels follow Torn's message, not only `success` (2.62.1).** Real `useItem` replies can come without `success`; the button now treats "You used… / out of the hospital / life has increased" as used, and re-reads travel slots in the same tap after a med-out (one extra inventory read, still only on your tap). Trash trusts "trashed" the same way.
