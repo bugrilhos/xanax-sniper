@@ -2,6 +2,7 @@
 
 Newest first. Copied from the install page; versions before 2.29 are summarized in the script @description.
 
+- **2.64.0**: Quick button in Torn: label moves on after each add (counts from its own slots read, not Torn's un-redrawn icons — it kept showing "Add Ipecac" and added a 2nd), each tap re-reads slots before adding, loadout = Ipecac → A+ → 2nd A+ → Morphine only when no A+ bag is left to add.
 - **2.63.0**: Faster quick button: med-out = one `useItem` (no `actionForm`; slot checked on the same tap's inventory read: holds Morphine/A+ bag, action Use), Torn's reply (`success`/message + `itemRemoved`) decides, inventory re-read only if unclear; purchase log (2 API calls) loads in the background and never blocks a tap or label. Sim with 0.3 s page / 0.6 s API: med-out 1.5 → 0.9 s, buy 2.1 → 0.9 s.
 - **2.62.3**: Quick button never trashes the Swiss Army Knife (his new weapon), even without an Equip action — name added to the gear check next to the DBK.
 - **2.62.2**: Quick button: in hospital with the shelf empty at the last check, the label is ⏳ Waiting for the drop (or 🗑 Trash <junk>) instead of 💉 Med out — matches what a tap does.

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Xanax Sniper (Standalone PDA + Graph + Zero-to-Drop + Ghost Cycle + Dynamic Ledger + Radar)
 // @namespace    http://tampermonkey.net/
-// @version      2.63.0
+// @version      2.64.0
 // @description  Xanax (UK/Japan/Canada/South Africa) + Shark Fin (Hawaii) + Meteorite Fragment (Argentina). Pure Zero-to-Drop logic with accurate Ghost-Drop detection (only after drop time passes) + Next-Cycle preview when takeoff is missed. v2.20.4: blip filter, restock-tail detection, median ghost roll + uncertainty window. v2.21.0: your own purchases count as witnessed drops. v2.22.0: WATCH tab (Japan Watch departure bursts). v2.23.0: incremental history cache (cuts Supabase egress ~99%). v2.24.0: Japan Watch departure bursts confirm restocks Prometheus missed. v2.25.0: review pass (late drops no longer shown as ghosts, full-length graph, fewer downloads). v2.26.0: RANK tab (factions and players who buy at the drop). v2.27.0: FFScouter + faction exclusions on RANK. v2.27.1: graphs and tabs load their data in parallel. v2.28.0: RANK splits drop buys into waited self-hospitalised vs out in the open. v2.29.0: quick button (load Ipecac/A+, med out, buy, fly home: one action per tap). v2.29.1: med out / fly home find Torn's buttons in phone pop-ups too.
 // @author       Michel Takahashi
 // @match        https://www.torn.com/travelagency.php*
@@ -2768,22 +2768,29 @@ const qbCanTrash = (x) => !!(x && x.itemID && x.trash && x.itemID !== QB.XANAX &
     && x !== qbKeepMed() && !(qbIsMed(x) && qbHosp()));
 
 // the next step for where you are
+// ── in Torn: load the travel slots for the trip ──
+// Ipecac → A+ bag → 2nd A+ bag; Morphine only when there's no A+ bag left to add. Counts come from the slots the button
+// read (Torn doesn't redraw the icons after an add), the page icons only until the first read.
+const qbTornHave = () => {
+    const names = QB.invAt ? QB.slots.filter(x => x.itemID).map(x => x.name || '') : qbDomItems();
+    const ids = QB.invAt ? QB.slots.filter(x => x.itemID).map(x => x.itemID) : [];
+    const n = (it) => QB.invAt ? ids.filter(id => id === it.id).length : names.filter(x => x === it.name).length;
+    return { ipecac: n(QB.ITEMS.ipecac), bags: n(QB.ITEMS.bag), morph: n(QB.ITEMS.morph), free: QB.invAt ? qbFree() : null };
+};
+const qbTornPlan = () => {
+    const h = qbTornHave(), I = QB.ITEMS;
+    const failed = (it) => Date.now() - (QB.addFail[it.id] || 0) < 600000;   // Torn said no (none left) in the last 10 min
+    if (h.free === 0) return { k: 'idle', label: '✓ Travel slots full', sub: `Ipecac ${h.ipecac} · A+ ${h.bags} · Morphine ${h.morph}` };
+    if (!h.ipecac && !failed(I.ipecac)) return { k: 'add', item: I.ipecac, label: '🧪 Add Ipecac', sub: 'to travel inventory' };
+    if (h.bags < 2 && !failed(I.bag)) return { k: 'add', item: I.bag, label: h.bags ? '🩸 Add 2nd A+ bag' : '🩸 Add A+ bag', sub: h.bags ? 'spare med-out for the way home' : 'to travel inventory' };
+    // no A+ bag left to add: Morphine takes the missing bag's place
+    if (h.bags + h.morph < 2 && !failed(I.morph)) return { k: 'add', item: I.morph, label: '💊 Add Morphine', sub: 'no A+ bag left to add' };
+    const parts = [h.ipecac ? 'Ipecac' : 'no Ipecac', `${h.bags} A+`].concat(h.morph ? [`${h.morph} Morphine`] : []);
+    return { k: 'idle', label: '✓ Ready', sub: parts.join(' + ') + (h.bags + h.morph < 2 ? ' · nothing more to add' : '') };
+};
 const qbStep = async () => {
     const where = qbWhere();
-    if (where === 'torn') {
-        const have = qbDomItems();
-        if (!have.includes(QB.ITEMS.ipecac.name)) return { k: 'add', item: QB.ITEMS.ipecac, label: '🧪 Add Ipecac', sub: 'to travel inventory' };
-        if (!have.includes(QB.ITEMS.bag.name)) return { k: 'add', item: QB.ITEMS.bag, label: '🩸 Add A+ bag', sub: 'to travel inventory' };
-        // a second med-out item, so one is left to fly home with even if the bag is needed to get out of hospital on landing
-        const morphSkip = Date.now() - (QB.addFail[QB.ITEMS.morph.id] || 0) < 600000;
-        if (!have.includes(QB.ITEMS.morph.name) && !morphSkip) return { k: 'add', item: QB.ITEMS.morph, label: '💊 Add Morphine', sub: 'spare med-out for the way home' };
-        // no Morphine to load: a second A+ bag does the same job
-        const bags = have.filter(n => n === QB.ITEMS.bag.name).length;
-        const bagSkip = Date.now() - (QB.addFail[QB.ITEMS.bag.id] || 0) < 600000;
-        if (!have.includes(QB.ITEMS.morph.name) && bags < 2 && !bagSkip) return { k: 'add', item: QB.ITEMS.bag, label: '🩸 Add 2nd A+ bag', sub: 'no Morphine: spare med-out for the way home' };
-        return { k: 'idle', label: '✓ Ready', sub: have.includes(QB.ITEMS.morph.name) ? 'Ipecac + A+ + Morphine loaded'
-            : bags >= 2 ? 'Ipecac + 2 A+ bags loaded' : 'Ipecac + A+ loaded · no spare med to add' };
-    }
+    if (where === 'torn') return qbTornPlan();
     if (where === 'abroad') {
         qbHeldBg();   // purchase log (API) in the background: the slots read on each tap already count your Xanax
         if (qbHosp()) {
@@ -2806,7 +2813,8 @@ const qbAdd = async (item) => {
     if (!j.success) QB.addFail[item.id] = Date.now();
     else delete QB.addFail[item.id];
     qbSay(qbClean(j.message) || (j.success ? `Added ${item.name}` : 'Failed'));
-    await qbLoadInv(true);
+    if (j.success) { const free = QB.slots.find(x => !x.itemID); if (free) Object.assign(free, { itemID: item.id, name: item.name, trash: true, action: 'Use' }); }
+    try { await qbLoadInv(true); } catch (e) {}
 };
 const qbBuy = async (fresh) => {
     // stock read at the moment of the tap: a few seconds is enough for it to change at a drop
@@ -2990,7 +2998,11 @@ const qbTap = async () => {
     if (!s || s.k === 'idle' || s.k === 'hide') return;
     QB.busy = true; qbRender();
     try {
-        if (s.k === 'add') await qbAdd(s.item);
+        if (qbWhere() === 'torn') {
+            await qbLoadInv(true);
+            const p = qbTornPlan();
+            if (p.k === 'add') await qbAdd(p.item); else qbSay(p.label.replace(/^\S+ /, ''));
+        }
         else if (qbWhere() === 'abroad') await qbGo();   // decides fresh: med out / trash / buy / fly
     } catch (e) { qbSay('Error: ' + (e && e.message || e)); }
     QB.busy = false;

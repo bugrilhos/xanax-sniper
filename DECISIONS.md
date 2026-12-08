@@ -4,6 +4,7 @@ Why things are the way they are, including ideas that were tried or proposed and
 
 ## 2026-12-07
 
+- **Loadout order (2.64.0, his rule):** Ipecac, A+ bag, 2nd A+ bag; Morphine only when Torn says there's no A+ bag left to add (fills the missing bag(s)). In Torn the button counts from its own `inventory` read (Torn doesn't redraw slot icons after `addSlotItem`), and re-reads before each add. Still one add per tap. Not done yet: removing non-loadout items from travel slots (`removeSlotItem`) and whether the knife needs a slot — asked, unanswered.
 - **Speed over the actionForm check (2.63.0, his choice).** The "Would you like to use…?" (`actionForm`) round trip before `useItem` is gone: Restock Helper 3.3.16 sends `useItem` alone and Torn accepts it. Replacement check: the slot read in the same tap holds Morphine / a blood bag (name) with action Use. Risk accepted: the slot changing inside that fraction of a second (another tab/device) would use whatever is there. Purchase log never blocks: Xanax abroad sits in travel slots, which every tap reads. Rejected for now: blood-type compatibility table and reading Torn's "purchased X/Y" limit (offered, he said no).
 
 ## 2026-12-06
