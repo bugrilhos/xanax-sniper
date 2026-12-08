@@ -2,6 +2,10 @@
 
 Why things are the way they are, including ideas that were tried or proposed and dropped. Newest first.
 
+## 2026-12-07
+
+- **Speed over the actionForm check (2.63.0, his choice).** The "Would you like to use…?" (`actionForm`) round trip before `useItem` is gone: Restock Helper 3.3.16 sends `useItem` alone and Torn accepts it. Replacement check: the slot read in the same tap holds Morphine / a blood bag (name) with action Use. Risk accepted: the slot changing inside that fraction of a second (another tab/device) would use whatever is there. Purchase log never blocks: Xanax abroad sits in travel slots, which every tap reads. Rejected for now: blood-type compatibility table and reading Torn's "purchased X/Y" limit (offered, he said no).
+
 ## 2026-12-06
 
 - **Weapon is now a Swiss Army Knife (he swapped the DBK).** `qbGear` keeps anything with an Equip/Unequip action plus, by name, Diamond Bladed Knife and Swiss Army Knife. If he changes weapon again, add its name there. "DBK" in comments/docs = his weapon.

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Xanax Sniper (Standalone PDA + Graph + Zero-to-Drop + Ghost Cycle + Dynamic Ledger + Radar)
 // @namespace    http://tampermonkey.net/
-// @version      2.62.3
+// @version      2.63.0
 // @description  Xanax (UK/Japan/Canada/South Africa) + Shark Fin (Hawaii) + Meteorite Fragment (Argentina). Pure Zero-to-Drop logic with accurate Ghost-Drop detection (only after drop time passes) + Next-Cycle preview when takeoff is missed. v2.20.4: blip filter, restock-tail detection, median ghost roll + uncertainty window. v2.21.0: your own purchases count as witnessed drops. v2.22.0: WATCH tab (Japan Watch departure bursts). v2.23.0: incremental history cache (cuts Supabase egress ~99%). v2.24.0: Japan Watch departure bursts confirm restocks Prometheus missed. v2.25.0: review pass (late drops no longer shown as ghosts, full-length graph, fewer downloads). v2.26.0: RANK tab (factions and players who buy at the drop). v2.27.0: FFScouter + faction exclusions on RANK. v2.27.1: graphs and tabs load their data in parallel. v2.28.0: RANK splits drop buys into waited self-hospitalised vs out in the open. v2.29.0: quick button (load Ipecac/A+, med out, buy, fly home: one action per tap). v2.29.1: med out / fly home find Torn's buttons in phone pop-ups too.
 // @author       Michel Takahashi
 // @match        https://www.torn.com/travelagency.php*
@@ -2637,7 +2637,7 @@ const renderIntervals = () => {
 //   In Torn:   🧪 load Ipecac into the travel inventory → 🩸 load the A+ blood bag → 💊 load Morphine (none? a 2nd A+ bag) → ✓ ready (you fly yourself)
 //   Abroad:    💉 med out (only while in hospital) → 🛒 buy Xanax up to your capacity → ✈ fly home (only once you hold the full amount)
 // Every step sends the same request Torn's own page sends (recorded with the Shop Probe on desktop and TornPDA):
-//   addSlotItem {itemID} · actionForm + useItem {slotID} · buy&itemID&amount · travelHome. Nothing runs without your tap.
+//   addSlotItem {itemID} · useItem {slotID} · trashItem {slotID} · buy&itemID&amount · travelHome. Nothing runs without your tap.
 const QB = {
     ITEMS: { ipecac: { id: 1363, name: 'Ipecac Syrup', icon: '🧪' }, bag: { id: 732, name: 'Blood Bag : A+', icon: '🩸' }, morph: { id: 66, name: 'Morphine', icon: '💊' } },
     MEDS: [66, 732],              // what gets you out of hospital abroad, in the order used: Morphine first (the A+ bag is the one you fly home with), A+ bag if there's no Morphine
@@ -2733,6 +2733,14 @@ const qbLoadHeld = async (force) => {
     return QB.held;
 };
 const qbBought = () => Math.max(QB.held || 0, QB.boughtNow);
+// read the purchase log without making anyone wait; redraw the label only if it changed what you hold
+let qbHeldBusy = false;
+const qbHeldBg = () => {
+    if (qbHeldBusy || (QB.held !== null && Date.now() - QB.heldAt < 30000)) return;
+    qbHeldBusy = true;
+    const before = QB.held;
+    qbLoadHeld().catch(() => {}).then(() => { qbHeldBusy = false; if (QB.held !== before && !QB.busy) qbRefresh(); });
+};
 // cash on hand from Torn's own page text; our buys are taken off until the page shows a new amount
 const qbCash = () => {
     const m = ((document.querySelector('#travel-root') || document.body).textContent || '').match(/and have\s*\$\s*([\d,]+)/i);
@@ -2777,7 +2785,7 @@ const qbStep = async () => {
             : bags >= 2 ? 'Ipecac + 2 A+ bags loaded' : 'Ipecac + A+ loaded · no spare med to add' };
     }
     if (where === 'abroad') {
-        await qbLoadHeld();   // API (your purchase log), not a page request
+        qbHeldBg();   // purchase log (API) in the background: the slots read on each tap already count your Xanax
         if (qbHosp()) {
             // shelf empty at the last check: say what a tap really does now (trash junk, or just re-check)
             const held = Math.max(qbBought(), qbXanSlots());
@@ -2890,7 +2898,8 @@ const qbPlan = () => {
 // bag) → trash everything but the DBK and one A+ bag → buy all that fits and your cash pays for → fly home.
 // Before the drop, while you wait in hospital, a tap already trashes junk (never the A+ bag or Morphine).
 const qbGo = async () => {
-    await Promise.all([qbLoadShop(true), qbLoadInv(true), qbLoadHeld(), qbLoadStatus()]);
+    await Promise.all([qbLoadShop(true), qbLoadInv(true), qbLoadStatus()]);
+    qbHeldBg();
     const held = Math.max(qbBought(), qbXanSlots());
     if (held < qbCap() && !(QB.shop && QB.shop.stock > 0)) {
         if (held > 0) return qbHome(true, true);   // bought what there was and the shelf is empty: go
@@ -2905,30 +2914,23 @@ const qbGo = async () => {
     if (p.k === 'home') return qbHome(true, QB.shop && QB.shop.stock <= 0);
     qbSay(!QB.shop ? 'No Xanax in this shop' : `Xanax: ${QB.shop.stock}`);
 };
-// Torn's Use → Yes is one item use: actionForm (the "Would you like to use…?" question) then useItem, same slotID
+// one useItem on the slot read in this same tap (Restock Helper does the same: Torn needs no actionForm before it).
+// Checked first on that fresh read: the slot holds Morphine or the A+ bag and Torn offers Use for it.
 const qbMedOut = async (fresh) => {
     if (!fresh) await qbLoadInv(true);
     // Morphine first (keeps the A+ bag for the flight home); the A+ bag if there's no Morphine or it didn't get you out (next tap)
     const slot = QB.MEDS.map(id => QB.slots.find(s => s.itemID === id)).find(Boolean);
     if (!slot) return qbSay('No A+ bag or Morphine in the travel inventory');
     const medName = slot.itemID === QB.ITEMS.morph.id ? 'Morphine' : 'A+ bag';
-    // only ever confirm a USE: Torn's slot action and its question must both be about using that item
     if (slot.action && !/^use$/i.test(slot.action)) return qbSay(`Torn offers "${slot.action}" for the ${medName}, not Use: nothing sent`);
-    const post = (step) => qbTorn(step, { method: 'POST', body: JSON.stringify({ slotID: slot.slotID }),
+    if (slot.name && !(slot.itemID === QB.ITEMS.morph.id ? /morphine/i : /blood bag/i).test(slot.name)) return qbSay(`Slot holds ${slot.name}, not the ${medName}: nothing sent`);
+    const j = await qbTorn('useItem', { method: 'POST', body: JSON.stringify({ slotID: slot.slotID }),
         headers: { 'x-requested-with': 'XMLHttpRequest', 'content-type': 'text/plain;charset=UTF-8' } });
-    const q = await post('actionForm');
-    if (!q.success) return qbSay(qbClean(q.message) || `Torn refused the ${medName}`);
-    if (!/\buse\b/i.test(qbClean(q.message)) || !(slot.itemID === QB.ITEMS.morph.id ? /morphine/i : /blood bag/i).test(qbClean(q.message))) {
-        try { localStorage.setItem('uks_qb_lastask', JSON.stringify({ at: Date.now(), action: slot.action, msg: q.message })); } catch (e) {}
-        return qbSay(`Torn asked "${qbClean(q.message).slice(0, 90)}": not confirmed`);
-    }
-    const j = await post('useItem');
-    // Torn's reply to a use doesn't always carry success: its message is what says the item was used
+    // Torn's reply says whether it was used (and itemRemoved whether the slot emptied); re-read the slots only if it doesn't
     const msg = qbClean(j.message), used = !!j.success || /\byou used\b|out of the hospital|life has increased/i.test(msg);
     if (used && /out of the hospital/i.test(msg)) QB.medAt = Date.now();
-    if (used) Object.assign(slot, { itemID: 0, name: '', trash: false, action: '' });
-    // same tap: re-read the slots so the next label (trash / buy / fly) is about what you really hold now
-    try { await qbLoadInv(true); } catch (e) {}
+    if (used && j.itemRemoved !== false) Object.assign(slot, { itemID: 0, name: '', trash: false, action: '' });
+    if ((used && j.itemRemoved === false) || (!used && !msg)) { try { await qbLoadInv(true); } catch (e) {} }
     const life = (msg.match(/life has increased to ([\d,]+ \/ [\d,]+)/i) || [])[1];
     const out = used && Date.now() - QB.medAt < 5000;
     qbSay(out ? `Out of hospital (${medName})${life ? ' · life ' + life : ''}`
